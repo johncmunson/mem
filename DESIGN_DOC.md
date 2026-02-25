@@ -144,9 +144,29 @@ Agents interact exclusively through the CLI. They invoke `mem` commands the same
 
 #### `mem init`
 
-Initializes `.mem/issues.jsonl` and potentially `.mem/config.json`.
+Initializes `.mem/issues.jsonl` and `.mem/config.json`. Also creates `.mem/.gitignore` with entries for operational files used by concurrent mode (see below).
 
 > **Open:** Behavior when `.mem/` already exists is undecided. See [Open Questions](#open-questions).
+
+##### `.mem/.gitignore`
+
+`mem init` preemptively creates `.mem/.gitignore` regardless of whether `config.json` exists or whether `concurrent_mode` is enabled. The entries don't cause harm when concurrent mode is off, and having them in place avoids accidental commits if concurrent mode is enabled later.
+
+```gitignore
+# Operational state for concurrent mode (pessimistic file locking).
+# Transient process-level lock file — not meaningful across machines or restarts.
+issues.lock
+
+# Operational state for concurrent mode (optimistic concurrency control).
+# Tracks the current revision number and content hash for OCC.
+# Local to each clone — rev numbers are not portable across machines.
+meta.json
+
+# Operational state for concurrent mode (optimistic concurrency control).
+# Point-in-time snapshots of issues.jsonl used for OCC diffing.
+# Local to each clone — snapshots are not portable across machines.
+snapshots/
+```
 
 #### `mem prime`
 
