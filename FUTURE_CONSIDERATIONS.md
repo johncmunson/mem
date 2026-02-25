@@ -1,18 +1,6 @@
 # Future Considerations
 
 - The current focus is on JSON output by default. However, in the future we could add flags for different output formats, such as: `--md`, `--tree`, `--graph`, etc.
-- Official support (or docs) for different workflows, such as:
-  - git worktrees
-  - multiple local repo clones
-    - shared mem database stored in a centralized location (e.g. `~/.mem/`)
-    - would likely want to use SQLite for this use case
-  - different developers working on different machines and branches, making PRs to dev/main
-    - this workflow is already supported via the fact that `mem` is a JSONL file that is easy to resolve conflicts with
-    - this workflow could also be enabled by using a centralized cloud-based `mem` service, although with a centralized service we would likely want to support an `in_review` status
-  - multiple agents all working on the same branch on the same machine
-    - this workflow is already supported via concurrent mode, OCC, and file locking
-  - a single developer/agent working in-band on a single machine
-    - this workflow is already supported via regular `mem` usage where concurrent mode is disabled
 - Import functionality. Import issues from external sources, such as: Jira, GitHub, GitLab, etc. Or, import issues from one `mem` database to another.
 - Architecture Decision Records (ADRs) for major decisions.
 - Allowing more configuration, while still shipping with sensible defaults.
