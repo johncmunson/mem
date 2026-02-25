@@ -25,6 +25,7 @@ A structured, persistent memory system for task management that lives alongside 
 - [Invariants](#invariants)
 - [Distribution](#distribution)
 - [Open Questions](#open-questions)
+- [Future Considerations](#future-considerations)
 
 ---
 
@@ -430,19 +431,3 @@ How `mem search` should work, what fields it searches, and what matching strateg
 ### Config File
 
 Whether `.mem/config.json` is needed and what it would contain.
-
----
-
-## Future Considerations
-
-- Centralized cloud-based storage service, possibly with support for local caching. This would allow for a higher degree of parallelization of the agent's work. It would also open up the door for more complex collaboration features (e.g. `assignees`, `reviewers`, `in_review`, `merged`, `deployed`, etc.). It could also pave a path towards monetization.
-  - If `mem` is operating in a distributed manner (i.e. like it is right now since it is a JSONL file checked into git, and git itself is a distributed system), then it's crucial to have a way of resolving conflicts. That's why we settled on JSONL. However, if `mem` is operating in a centralized manner (i.e. like a traditional issue tracker), then it's not nearly as crucial to have a way of resolving conflicts. Therefore, the storage format can and should be changed to a relational database, such as SQLite or PostgreSQL.
-- The current focus is on JSON output by default. However, in the future we could add flags for different output formats, such as: `--md`, `--tree`, `--graph`, etc.
-- Official support (or docs) for `git worktree`, multiple local repo clones, etc.
-- Import functionality. Import issues from external sources, such as: Jira, GitHub, GitLab, etc. Or, import issues from one `mem` database to another.
-- Architecture Decision Records (ADRs) for major decisions.
-- Allowing more configuration, while still shipping with sensible defaults.
-- Support for configuring custom invariants, constraints, state transitions, etc.
-- Support for label whitelists, custom issue types
-- Interactive CLI mode / guided wizard mode (for humans)
-- `--help` flag for agent discoverability
