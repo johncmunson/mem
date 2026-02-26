@@ -418,11 +418,7 @@ Undecided. Candidates discussed:
 
 ### Output Style
 
-Undecided. Options discussed:
-- Plain text, no color.
-- Colored terminal output with `--no-color` flag and TTY auto-detection.
-- JSON output by default.
-- Human-readable by default with a `--json` flag.
+TODO
 
 ### Search Implementation
 
