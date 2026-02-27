@@ -2,6 +2,8 @@
 
 A structured, persistent memory system for task management that lives alongside the codebase. Designed for AI coding agents, auditable by humans.
 
+> Note: "agent" here refers to any LLM that is equipped with a bash tool and has access to the mem CLI. Issuing commands, along with interpreting their responses, is not part of a deterministic workflow. Rather, it is part of an agentic process that is subject to the whims of the LLM.
+
 ---
 
 ## Table of Contents
@@ -185,31 +187,375 @@ Performs validations and integrity checks on the JSONL database.
 
 Create a new issue.
 
+##### Usage Examples
+
+- `mem create --json '{ "title": "..." }'`
+- `mem create --title "..."`
+- `mem create --json < issue.json`
+
+> Note: Flags are supported for all relevant fields, such as `title`, `description`, `status`, `priority`, etc. If a flag/field is not provided, a default value will be used (e.g. `undefined` for description, `4` for priority, etc.). Using the `--json` flag together with a flag like `--title` will result in an error.
+
+##### Response format
+
+**Success (stdout, exit 0):**
+
+```json
+{
+  "data": {
+    "id": "mem-a1b2c3d4"
+  }
+}
+```
+
+The response confirms creation and provides the generated ID — the one piece of information the caller doesn't already have. The agent authored the title, description, notes, etc., so echoing them back would duplicate content already present in the context window. If the full issue is ever needed, `mem show` is available.
+
+**Error (stderr, exit non-zero):**
+
+```json
+{
+  "error": "VALIDATION_ERROR",
+  "message": "Title exceeds maximum length of 300 characters"
+}
+```
+
+`error` is a machine-readable string for programmatic matching; `message` is a human-readable explanation. The error object may carry additional keys specific to the error code.
+
+Error codes applicable to `mem create`:
+
+| Code                   | Trigger                                                                      |
+|------------------------|------------------------------------------------------------------------------|
+| `VALIDATION_ERROR`     | A field value fails schema constraints (too long, out of range, wrong type)  |
+| `REFERENCE_NOT_FOUND`  | `parent_id` references a nonexistent issue                                   |
+| `DEPTH_EXCEEDED`       | Creating this child would exceed the max hierarchy depth of 3                |
+| `INPUT_ERROR`          | Malformed JSON via `--json`, or `--json` combined with individual field flags |
+| `NOT_INITIALIZED`      | `.mem/` directory not found; run `mem init` first                            |
+| `DUPLICATE_TITLE`      | A sibling issue, <id>, already exists with the same title                    |
+
 #### `mem list`
 
-List issues. Supports flags for:
-- Filtering
-- Sorting
-- Limiting results
-- Controlling output level (verbose, compact, extended metadata, etc.)
+List issues, with support for filtering, sorting, limiting, and controlling output detail.
+
+##### Flags
+
+**Filtering:**
+
+| Flag                    | Description                                                              |
+|-------------------------|--------------------------------------------------------------------------|
+| `--status <value>`      | Filter by status (`open`, `in_progress`, `closed`)                       |
+| `--priority <value>`    | Filter by priority (`0`–`4`)                                             |
+| `--label <label>`       | Filter to issues carrying this label                                     |
+| `--root`                | Filter to root issues only (no `parent_id`)                              |
+| `--leaf`                | Filter to leaf issues only (no children, mutually exclusive with --root) |
+
+Multiple filters may be combined in a single invocation; they are ANDed together. Repeating the same flag (e.g. `--label bug --label ux`) is allowed where it makes sense and ORs within that flag. `--parent` and `--root` are mutually exclusive.
+
+**Sorting:**
+
+| Flag              | Description                                                                 |
+|-------------------|-----------------------------------------------------------------------------|
+| `--sort <field>`  | Sort by field: `created_at`, `updated_at`, `priority`, `status`, `title`    |
+| `--asc`           | Sort ascending                                                              |
+| `--desc`          | Sort descending                                                             |
+
+Default sort is `created_at` descending (newest first). `--asc` and `--desc` are mutually exclusive; if neither is provided, the direction falls back to the default for the chosen sort field: `priority` defaults ascending (critical first), all others default descending.
+
+**Limiting:**
+
+| Flag           | Description                    |
+|----------------|--------------------------------|
+| `--limit <n>`  | Return at most `n` results     |
+
+No default limit — all matching issues are returned unless `--limit` is specified.
+
+**Output level:**
+
+| Flag          | Fields included                                          |
+|---------------|----------------------------------------------------------|
+| *(none)*      | `id`, `title`, `description`                             |
+| `--compact`   | `id`, `title`                                            |
+| `--verbose`   | `id`, `title`, `description`, `notes`, `acceptance_criteria` |
+
+`--compact` and `--verbose` are mutually exclusive.
+
+##### Usage Examples
+
+- `mem list`
+- `mem list --status open --sort priority`
+- `mem list --label bug --label ux --limit 10 --compact`
+- `mem list --root --verbose`
+
+##### Response Format
+
+**Success (stdout, exit 0):**
+
+Default output level:
+
+```json
+{
+  "data": [
+    {
+      "id": "mem-a1b2c3d4",
+      "title": "Implement auth middleware",
+      "description": "Add JWT validation to all protected routes"
+    },
+    {
+      "id": "mem-e5f6a7b8",
+      "title": "Fix login redirect loop",
+      "description": null
+    }
+  ]
+}
+```
+
+When no issues match the filters, `data` is an empty array:
+
+```json
+{
+  "data": []
+}
+```
+
+**Error (stderr, exit non-zero):**
+
+```json
+{
+  "error": "VALIDATION_ERROR",
+  "message": "Invalid status value: 'pending'. Must be one of: open, in_progress, closed"
+}
+```
+
+Error codes applicable to `mem list`:
+
+| Code                  | Trigger                                                                     |
+|-----------------------|-----------------------------------------------------------------------------|
+| `VALIDATION_ERROR`    | Invalid flag value (bad status, priority out of range, non-positive limit)  |
+| `REFERENCE_NOT_FOUND` | `--parent` references a nonexistent issue                                   |
+| `INPUT_ERROR`         | Mutually exclusive flags combined (`--compact` + `--verbose`, `--leaf` + `--root`, `--asc` + `--desc`) |
+| `NOT_INITIALIZED`     | `.mem/` directory not found; run `mem init` first                           |
 
 #### `mem show <id>`
 
-Output a full issue. Supports flags for including related issues:
-- `--children`
-- `--parent`
-- `--siblings`
-- `--ancestors`
-- `--family`
-- (and potentially others)
+Show the complete state of a single issue, including all schema fields. Optionally include related issues for additional context.
+
+##### Flags
+
+**Related issues:**
+
+| Flag           | Description                                                            |
+|----------------|------------------------------------------------------------------------|
+| `--children`   | Include direct children of this issue                                  |
+| `--parent`     | Include the parent issue                                               |
+| `--siblings`   | Include sibling issues (other issues sharing the same parent)          |
+| `--blockers`   | Include issues that block this issue (`blocked_by` references)         |
+| `--blocking`   | Include issues that this issue blocks (reverse `blocked_by` lookup)    |
+| `--relations`  | Include loosely related issues (`related_to` references)               |
+
+Multiple flags may be combined in a single invocation. When no relationship flags are provided, only the target issue is returned. Each flag adds a corresponding key to the response — the key is absent when the flag is not provided.
+
+Related issues use a summary representation (`id`, `title`, `status`, `priority`) rather than full issue objects. This keeps the response compact while giving the caller enough context to decide whether to `mem show` a related issue for more detail.
+
+##### Usage Examples
+
+- `mem show mem-a1b2c3d4`
+- `mem show mem-a1b2c3d4 --children`
+- `mem show mem-a1b2c3d4 --parent --siblings`
+- `mem show mem-a1b2c3d4 --blockers --blocking`
+- `mem show mem-a1b2c3d4 --children --parent --blockers --blocking --siblings --relations`
+
+##### Response Format
+
+**Success (stdout, exit 0):**
+
+Without relationship flags — `data` is the full issue object:
+
+```json
+{
+  "data": {
+    "id": "mem-a1b2c3d4",
+    "title": "Implement auth middleware",
+    "description": "Add JWT validation to all protected routes",
+    "status": "in_progress",
+    "priority": 2,
+    "acceptance_criteria": [
+      { "id": "ac-1a2b", "value": "All /api/* routes require a valid JWT" },
+      { "id": "ac-3c4d", "value": "Expired tokens return 401" }
+    ],
+    "labels": [
+      { "id": "lb-5e6f", "value": "backend" },
+      { "id": "lb-7a8b", "value": "security" }
+    ],
+    "notes": [
+      { "id": "nt-9c0d", "value": "Consider using jose library for JWT handling" }
+    ],
+    "parent_id": "mem-f1e2d3c4",
+    "blocked_by": ["mem-b5a6c7d8"],
+    "related_to": ["mem-e9f0a1b2"],
+    "created_at": "2026-02-20T14:30:00Z",
+    "updated_at": "2026-02-25T09:15:00Z"
+  }
+}
+```
+
+With relationship flags (e.g., `--children --blockers`) — corresponding keys are added to `data` alongside the issue's own fields:
+
+```json
+{
+  "data": {
+    "id": "mem-a1b2c3d4",
+    "title": "Implement auth middleware",
+    "...": "...all other issue fields...",
+    "children": [
+      { /** all issue fields */ },
+      { /** all issue fields */ }
+    ],
+    "blockers": [
+      { /** all issue fields */ }
+    ]
+  }
+}
+```
+
+`parent` is a single object (or `null` if the issue has no parent). All other relationship keys are arrays (empty if no matching issues exist). `siblings` returns an empty array for root issues — the concept only applies to issues that share a common parent.
+
+**Error (stderr, exit non-zero):**
+
+```json
+{
+  "error": "REFERENCE_NOT_FOUND",
+  "message": "No issue found with ID 'mem-a1b2c3d4'"
+}
+```
+
+Error codes applicable to `mem show`:
+
+| Code                  | Trigger                                            |
+|-----------------------|----------------------------------------------------|
+| `VALIDATION_ERROR`    | Malformed issue ID (doesn't match `mem-XXXXXXXX`)  |
+| `REFERENCE_NOT_FOUND` | No issue exists with the given ID                  |
+| `NOT_INITIALIZED`     | `.mem/` directory not found; run `mem init` first  |
+
+#### `mem start <id>`
+
+Start an issue. Sets `status` to `"in_progress"` and updates `updated_at`.
+
+- If the issue is already `"in_progress"`, the command is rejected.
+- If the issue is `"closed"`, the command is rejected — use `mem reopen` first.
+- If the issue has open blockers, the `--force` flag must be provided. Without it, reject with a helpful error message listing the open blockers.
+
+##### Flags
+
+| Flag          | Description                                       |
+|---------------|---------------------------------------------------|
+| `--force`     | Allow starting an issue that has open blockers.   |
+
+##### Usage Examples
+
+- `mem start mem-a1b2c3d4`
+- `mem start mem-a1b2c3d4 --force`
+
+##### Response Format
+
+**Success (stdout, exit 0):**
+
+```json
+{
+  "data": {
+    "id": "mem-a1b2c3d4"
+  }
+}
+```
+
+**Error (stderr, exit non-zero):**
+
+```json
+{
+  "error": "OPEN_BLOCKERS",
+  "message": "Issue mem-a1b2c3d4 has 2 open blockers. Use --force to start anyway.",
+  "blockers": ["mem-b5a6c7d8", "mem-c9d0e1f2"]
+}
+```
+
+Error codes applicable to `mem start`:
+
+| Code                   | Trigger                                                                     |
+|------------------------|-----------------------------------------------------------------------------|
+| `VALIDATION_ERROR`     | Malformed issue ID (doesn't match `mem-XXXXXXXX`)                           |
+| `REFERENCE_NOT_FOUND`  | No issue exists with the given ID                                           |
+| `ALREADY_IN_PROGRESS`  | Issue is already in `"in_progress"` status                                  |
+| `ALREADY_CLOSED`       | Issue is in `"closed"` status; use `mem reopen` first                       |
+| `OPEN_BLOCKERS`        | Issue has open blockers and `--force` was not provided                      |
+| `NOT_INITIALIZED`      | `.mem/` directory not found; run `mem init` first                           |
 
 #### `mem close <id>`
 
-Close an issue.
+Close an issue. Sets `status` to `"closed"`, sets `closed_at` to the current timestamp, and updates `updated_at`.
 
-- If the issue has open children, the `--force` flag must be provided. Without it, reject with a helpful error message.
-- To close the issue **and** all children/descendants, include both `--force` and `--cascade`.
-- During a cascade close, the status of all open children and descendants is set to `"closed"` and a note is appended: `"Parent/ancestor issue <issue-id> closed using --cascade"`.
+- If the issue is already closed, the command is rejected.
+- If the issue has open children or open blockers, the `--force` flag must be provided. Without it, reject with a helpful error message listing the open children and/or blockers.
+- To close the issue **and** all open children/descendants, include both `--force` and `--cascade`. During a cascade close, every open descendant has its status set to `"closed"` and a note appended: `"Parent/ancestor issue <issue-id> closed using --cascade"` (where `<issue-id>` is the ID of the issue that was explicitly closed, not the descendant's immediate parent). This note is the marker that `mem reopen --cascade` uses to identify which descendants to reopen.
+- `--cascade` without `--force` is an error.
+
+##### Flags
+
+| Flag          | Description                                                                                 |
+|---------------|---------------------------------------------------------------------------------------------|
+| `--force`     | Allow closing an issue that has open children. Without `--cascade`, children are left open. |
+| `--cascade`   | Close all open children and descendants. Must be combined with `--force`.                   |
+
+##### Usage Examples
+
+- `mem close mem-a1b2c3d4`
+- `mem close mem-a1b2c3d4 --force`
+- `mem close mem-a1b2c3d4 --force --cascade`
+
+##### Response Format
+
+**Success (stdout, exit 0):**
+
+Without `--cascade`:
+
+```json
+{
+  "data": {
+    "id": "mem-a1b2c3d4"
+  }
+}
+```
+
+With `--cascade`:
+
+```json
+{
+  "data": {
+    "id": "mem-a1b2c3d4",
+    "cascade_closed": ["mem-b5a6c7d8", "mem-c9d0e1f2"]
+  }
+}
+```
+
+`cascade_closed` lists the IDs of all descendants whose status was changed to `"closed"`. Descendants that were already closed are excluded. If `--cascade` is provided but the issue has no open descendants, `cascade_closed` is an empty array.
+
+**Error (stderr, exit non-zero):**
+
+```json
+{
+  "error": "OPEN_CHILDREN",
+  "message": "Issue mem-a1b2c3d4 has 3 open children. Use --force to close anyway, or --force --cascade to close this issue and all descendants.",
+  "children": ["mem-e5f6a7b8", "mem-c9d0e1f2", "mem-d3e4f5a6"]
+}
+```
+
+Error codes applicable to `mem close`:
+
+| Code                  | Trigger                                                                     |
+|-----------------------|-----------------------------------------------------------------------------|
+| `VALIDATION_ERROR`    | Malformed issue ID (doesn't match `mem-XXXXXXXX`)                           |
+| `REFERENCE_NOT_FOUND` | No issue exists with the given ID                                           |
+| `ALREADY_CLOSED`      | Issue is already in `"closed"` status                                       |
+| `OPEN_CHILDREN`       | Issue has open children and `--force` was not provided                      |
+| `OPEN_BLOCKERS`       | Issue has open blockers and `--force` was not provided                      |
+| `INPUT_ERROR`         | `--cascade` provided without `--force`                                      |
+| `NOT_INITIALIZED`     | `.mem/` directory not found; run `mem init` first                           |
 
 #### `mem reopen <id>`
 
@@ -217,14 +563,15 @@ Reopen a closed issue.
 
 - To also reopen children that were closed during a previous cascade operation, use `--cascade`. This searches for children/descendants containing the cascade-close note and reopens them.
 
-#### `mem delete <id> [<id>...]`
+#### `mem delete <id>`
 
-Hard delete one or more issues.
+Hard delete an issue.
 
 - Accepts multiple IDs in a single invocation.
-- If an issue has children, that specific deletion is rejected, but other IDs in the same invocation are still processed (partial success). Warnings are output for rejected operations.
+- If an issue has children, the operation is rejected and an error is returned.
 - `--force` — Delete the issue and transparently unlink its children (children become root issues).
 - `--force --cascade` — Delete the issue and its entire descendant tree.
+- Regardless of whether of not `--force` is neeeded, transparently unlink all other issues that reference the deleted issue using either `blocked_by` or `related_to`. Recursively apply this same logic to all children of the deleted issue.
 
 ### Field Mutations
 

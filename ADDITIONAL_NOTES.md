@@ -31,4 +31,4 @@ This handles the common cases automatically: a human typing `mem show mem-a1b2c3
 Two flags exist as explicit auto-detection overrides:
 
 - `--pretty` — Force pretty-printed output regardless of TTY status. Useful when piping to a file but still wanting readability (e.g., `mem list --pretty > snapshot.json`).
-- `--compact` — Force compact single-line output regardless of TTY status. Useful when an agent is running in an interactive terminal context but wants dense output.
+- `--single-line` — Force compact single-line output regardless of TTY status. Useful when an agent is running in an interactive terminal context but wants dense output.
