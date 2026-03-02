@@ -1815,10 +1815,10 @@ No default limit — all matching issues are returned unless `--limit` is specif
 
 **Output level:**
 
-| Flag          | Fields included                                          |
-|---------------|----------------------------------------------------------|
-| *(none)*      | `id`, `title`, `description`                             |
-| `--compact`   | `id`, `title`                                            |
+| Flag          | Fields included                                              |
+|---------------|--------------------------------------------------------------|
+| *(none)*      | `id`, `title`, `description`                                 |
+| `--compact`   | `id`, `title`                                                |
 | `--verbose`   | `id`, `title`, `description`, `notes`, `acceptance_criteria` |
 
 `--compact` and `--verbose` are mutually exclusive.
