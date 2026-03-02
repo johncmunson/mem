@@ -81,7 +81,7 @@ The `.mem/` directory lives at the project root as a dotfile, committed to git.
 type ArrayItem<T> = { id: string, value: T };
 
 type Issue = {
-  id: string;                      // Hash ID, fixed 8-char hex with prefix, e.g. "mem-a1b2c3d4"
+  id: string;                      // Hash ID, fixed 8-char hex with prefix, e.g. "m-a1b2c3d4"
   title: string;                   // Required, max 300 chars
   description?: string;            // Optional, max 2500 chars
   status: "open" | "in_progress" | "closed";
@@ -100,9 +100,9 @@ type Issue = {
 
 ## ID Format
 
-IDs use the format `mem-XXXXXXXX` where `XXXXXXXX` is 8 hex characters derived from a UUID or content hash.
+IDs use the format `m-XXXXXXXX` where `XXXXXXXX` is 8 hex characters derived from a UUID or content hash.
 
-- The `mem-` prefix makes IDs instantly recognizable when they appear in commit messages, branch names, or code comments. Without it, a bare `a1b2c3d4` is ambiguous — it could be a git SHA, a hex constant, or anything else.
+- The `m-` prefix makes IDs instantly recognizable when they appear in commit messages, branch names, or code comments. Without it, a bare `a1b2c3d4` is ambiguous — it could be a git SHA, a hex constant, or anything else.
 - The prefix provides a namespace if the system ever coexists with other ID schemes.
 
 ## Issue Hierarchy
@@ -122,7 +122,7 @@ Three kinds of relationships exist between issues:
 | `blocked_by` | Dependency — this issue cannot proceed until blockers are resolved |
 | `related_to` | Loose, informational — one-way or bidirectional                    |
 
-**Mutual exclusivity invariant:** A given issue ID may appear in at most one relational field for any single issue. If `parent_id === "mem-a1b2c3d4"`, then `"mem-a1b2c3d4"` must not also appear in `blocked_by` or `related_to` for that same issue.
+**Mutual exclusivity invariant:** A given issue ID may appear in at most one relational field for any single issue. If `parent_id === "m-a1b2c3d4"`, then `"m-a1b2c3d4"` must not also appear in `blocked_by` or `related_to` for that same issue.
 
 ## CLI
 
@@ -201,7 +201,7 @@ Create a new issue.
 ```json
 {
   "data": {
-    "id": "mem-a1b2c3d4"
+    "id": "m-a1b2c3d4"
   }
 }
 ```
@@ -293,12 +293,12 @@ Default output level:
 {
   "data": [
     {
-      "id": "mem-a1b2c3d4",
+      "id": "m-a1b2c3d4",
       "title": "Implement auth middleware",
       "description": "Add JWT validation to all protected routes"
     },
     {
-      "id": "mem-e5f6a7b8",
+      "id": "m-e5f6a7b8",
       "title": "Fix login redirect loop",
       "description": null
     }
@@ -355,11 +355,11 @@ Related issues use a summary representation (`id`, `title`, `status`, `priority`
 
 ##### Usage Examples
 
-- `mem show mem-a1b2c3d4`
-- `mem show mem-a1b2c3d4 --children`
-- `mem show mem-a1b2c3d4 --parent --siblings`
-- `mem show mem-a1b2c3d4 --blockers --blocking`
-- `mem show mem-a1b2c3d4 --children --parent --blockers --blocking --siblings --relations`
+- `mem show m-a1b2c3d4`
+- `mem show m-a1b2c3d4 --children`
+- `mem show m-a1b2c3d4 --parent --siblings`
+- `mem show m-a1b2c3d4 --blockers --blocking`
+- `mem show m-a1b2c3d4 --children --parent --blockers --blocking --siblings --relations`
 
 ##### Response Format
 
@@ -370,7 +370,7 @@ Without relationship flags — `data` is the full issue object:
 ```json
 {
   "data": {
-    "id": "mem-a1b2c3d4",
+    "id": "m-a1b2c3d4",
     "title": "Implement auth middleware",
     "description": "Add JWT validation to all protected routes",
     "status": "in_progress",
@@ -386,9 +386,9 @@ Without relationship flags — `data` is the full issue object:
     "notes": [
       { "id": "nt-9c0d", "value": "Consider using jose library for JWT handling" }
     ],
-    "parent_id": "mem-f1e2d3c4",
-    "blocked_by": ["mem-b5a6c7d8"],
-    "related_to": ["mem-e9f0a1b2"],
+    "parent_id": "m-f1e2d3c4",
+    "blocked_by": ["m-b5a6c7d8"],
+    "related_to": ["m-e9f0a1b2"],
     "created_at": "2026-02-20T14:30:00Z",
     "updated_at": "2026-02-25T09:15:00Z"
   }
@@ -400,7 +400,7 @@ With relationship flags (e.g., `--children --blockers`) — corresponding keys a
 ```json
 {
   "data": {
-    "id": "mem-a1b2c3d4",
+    "id": "m-a1b2c3d4",
     "title": "Implement auth middleware",
     "...": "...all other issue fields...",
     "children": [
@@ -421,7 +421,7 @@ With relationship flags (e.g., `--children --blockers`) — corresponding keys a
 ```json
 {
   "error": "REFERENCE_NOT_FOUND",
-  "message": "No issue found with ID 'mem-a1b2c3d4'"
+  "message": "No issue found with ID 'm-a1b2c3d4'"
 }
 ```
 
@@ -429,7 +429,7 @@ Error codes applicable to `mem show`:
 
 | Code                  | Trigger                                            |
 |-----------------------|----------------------------------------------------|
-| `VALIDATION_ERROR`    | Malformed issue ID (doesn't match `mem-XXXXXXXX`)  |
+| `VALIDATION_ERROR`    | Malformed issue ID (doesn't match `m-XXXXXXXX`)  |
 | `REFERENCE_NOT_FOUND` | No issue exists with the given ID                  |
 | `NOT_INITIALIZED`     | `.mem/` directory not found; run `mem init` first  |
 
@@ -449,8 +449,8 @@ Start an issue. Sets `status` to `"in_progress"` and updates `updated_at`.
 
 ##### Usage Examples
 
-- `mem start mem-a1b2c3d4`
-- `mem start mem-a1b2c3d4 --force`
+- `mem start m-a1b2c3d4`
+- `mem start m-a1b2c3d4 --force`
 
 ##### Response Format
 
@@ -459,7 +459,7 @@ Start an issue. Sets `status` to `"in_progress"` and updates `updated_at`.
 ```json
 {
   "data": {
-    "id": "mem-a1b2c3d4"
+    "id": "m-a1b2c3d4"
   }
 }
 ```
@@ -469,8 +469,8 @@ Start an issue. Sets `status` to `"in_progress"` and updates `updated_at`.
 ```json
 {
   "error": "OPEN_BLOCKERS",
-  "message": "Issue mem-a1b2c3d4 has 2 open blockers. Use --force to start anyway.",
-  "blockers": ["mem-b5a6c7d8", "mem-c9d0e1f2"]
+  "message": "Issue m-a1b2c3d4 has 2 open blockers. Use --force to start anyway.",
+  "blockers": ["m-b5a6c7d8", "m-c9d0e1f2"]
 }
 ```
 
@@ -478,7 +478,7 @@ Error codes applicable to `mem start`:
 
 | Code                   | Trigger                                                                     |
 |------------------------|-----------------------------------------------------------------------------|
-| `VALIDATION_ERROR`     | Malformed issue ID (doesn't match `mem-XXXXXXXX`)                           |
+| `VALIDATION_ERROR`     | Malformed issue ID (doesn't match `m-XXXXXXXX`)                           |
 | `REFERENCE_NOT_FOUND`  | No issue exists with the given ID                                           |
 | `ALREADY_IN_PROGRESS`  | Issue is already in `"in_progress"` status                                  |
 | `ALREADY_CLOSED`       | Issue is in `"closed"` status; use `mem reopen` first                       |
@@ -503,9 +503,9 @@ Close an issue. Sets `status` to `"closed"`, sets `closed_at` to the current tim
 
 ##### Usage Examples
 
-- `mem close mem-a1b2c3d4`
-- `mem close mem-a1b2c3d4 --force`
-- `mem close mem-a1b2c3d4 --force --cascade`
+- `mem close m-a1b2c3d4`
+- `mem close m-a1b2c3d4 --force`
+- `mem close m-a1b2c3d4 --force --cascade`
 
 ##### Response Format
 
@@ -516,7 +516,7 @@ Without `--cascade`:
 ```json
 {
   "data": {
-    "id": "mem-a1b2c3d4"
+    "id": "m-a1b2c3d4"
   }
 }
 ```
@@ -526,8 +526,8 @@ With `--cascade`:
 ```json
 {
   "data": {
-    "id": "mem-a1b2c3d4",
-    "cascade_closed": ["mem-b5a6c7d8", "mem-c9d0e1f2"]
+    "id": "m-a1b2c3d4",
+    "cascade_closed": ["m-b5a6c7d8", "m-c9d0e1f2"]
   }
 }
 ```
@@ -539,8 +539,8 @@ With `--cascade`:
 ```json
 {
   "error": "OPEN_CHILDREN",
-  "message": "Issue mem-a1b2c3d4 has 3 open children. Use --force to close anyway, or --force --cascade to close this issue and all descendants.",
-  "children": ["mem-e5f6a7b8", "mem-c9d0e1f2", "mem-d3e4f5a6"]
+  "message": "Issue m-a1b2c3d4 has 3 open children. Use --force to close anyway, or --force --cascade to close this issue and all descendants.",
+  "children": ["m-e5f6a7b8", "m-c9d0e1f2", "m-d3e4f5a6"]
 }
 ```
 
@@ -548,7 +548,7 @@ Error codes applicable to `mem close`:
 
 | Code                  | Trigger                                                                     |
 |-----------------------|-----------------------------------------------------------------------------|
-| `VALIDATION_ERROR`    | Malformed issue ID (doesn't match `mem-XXXXXXXX`)                           |
+| `VALIDATION_ERROR`    | Malformed issue ID (doesn't match `m-XXXXXXXX`)                           |
 | `REFERENCE_NOT_FOUND` | No issue exists with the given ID                                           |
 | `ALREADY_CLOSED`      | Issue is already in `"closed"` status                                       |
 | `OPEN_CHILDREN`       | Issue has open children and `--force` was not provided                      |
@@ -571,8 +571,8 @@ Reopen a closed issue. Sets `status` to `"open"`, removes `closed_at`, and updat
 
 ##### Usage Examples
 
-- `mem reopen mem-a1b2c3d4`
-- `mem reopen mem-a1b2c3d4 --cascade`
+- `mem reopen m-a1b2c3d4`
+- `mem reopen m-a1b2c3d4 --cascade`
 
 ##### Response Format
 
@@ -583,7 +583,7 @@ Without `--cascade`:
 ```json
 {
   "data": {
-    "id": "mem-a1b2c3d4"
+    "id": "m-a1b2c3d4"
   }
 }
 ```
@@ -593,8 +593,8 @@ With `--cascade`:
 ```json
 {
   "data": {
-    "id": "mem-a1b2c3d4",
-    "cascade_reopened": ["mem-b5a6c7d8", "mem-c9d0e1f2"]
+    "id": "m-a1b2c3d4",
+    "cascade_reopened": ["m-b5a6c7d8", "m-c9d0e1f2"]
   }
 }
 ```
@@ -606,7 +606,7 @@ With `--cascade`:
 ```json
 {
   "error": "NOT_CLOSED",
-  "message": "Issue mem-a1b2c3d4 is not closed (current status: 'open')"
+  "message": "Issue m-a1b2c3d4 is not closed (current status: 'open')"
 }
 ```
 
@@ -614,7 +614,7 @@ Error codes applicable to `mem reopen`:
 
 | Code                  | Trigger                                                                     |
 |-----------------------|-----------------------------------------------------------------------------|
-| `VALIDATION_ERROR`    | Malformed issue ID (doesn't match `mem-XXXXXXXX`)                           |
+| `VALIDATION_ERROR`    | Malformed issue ID (doesn't match `m-XXXXXXXX`)                           |
 | `REFERENCE_NOT_FOUND` | No issue exists with the given ID                                           |
 | `NOT_CLOSED`          | Issue is not in `"closed"` status                                           |
 | `NOT_INITIALIZED`     | `.mem/` directory not found; run `mem init` first                           |
@@ -638,9 +638,9 @@ Hard delete an issue.
 
 ##### Usage Examples
 
-- `mem delete mem-a1b2c3d4`
-- `mem delete mem-a1b2c3d4 --force`
-- `mem delete mem-a1b2c3d4 --force --cascade`
+- `mem delete m-a1b2c3d4`
+- `mem delete m-a1b2c3d4 --force`
+- `mem delete m-a1b2c3d4 --force --cascade`
 
 ##### Response Format
 
@@ -651,7 +651,7 @@ Without `--force`:
 ```json
 {
   "data": {
-    "id": "mem-a1b2c3d4",
+    "id": "m-a1b2c3d4",
     "unlinked": []
   }
 }
@@ -662,9 +662,9 @@ With `--force` (children become root issues):
 ```json
 {
   "data": {
-    "id": "mem-a1b2c3d4",
-    "orphaned": ["mem-b5a6c7d8"],
-    "unlinked": ["mem-e5f6a7b8"]
+    "id": "m-a1b2c3d4",
+    "orphaned": ["m-b5a6c7d8"],
+    "unlinked": ["m-e5f6a7b8"]
   }
 }
 ```
@@ -674,9 +674,9 @@ With `--force --cascade`:
 ```json
 {
   "data": {
-    "id": "mem-a1b2c3d4",
-    "cascade_deleted": ["mem-b5a6c7d8", "mem-c9d0e1f2"],
-    "unlinked": ["mem-e5f6a7b8"]
+    "id": "m-a1b2c3d4",
+    "cascade_deleted": ["m-b5a6c7d8", "m-c9d0e1f2"],
+    "unlinked": ["m-e5f6a7b8"]
   }
 }
 ```
@@ -688,8 +688,8 @@ With `--force --cascade`:
 ```json
 {
   "error": "HAS_CHILDREN",
-  "message": "Issue mem-a1b2c3d4 has 2 children. Use --force to delete and orphan children, or --force --cascade to delete this issue and all descendants.",
-  "children": ["mem-b5a6c7d8", "mem-c9d0e1f2"]
+  "message": "Issue m-a1b2c3d4 has 2 children. Use --force to delete and orphan children, or --force --cascade to delete this issue and all descendants.",
+  "children": ["m-b5a6c7d8", "m-c9d0e1f2"]
 }
 ```
 
@@ -697,7 +697,7 @@ Error codes applicable to `mem delete`:
 
 | Code                  | Trigger                                                                     |
 |-----------------------|-----------------------------------------------------------------------------|
-| `VALIDATION_ERROR`    | Malformed issue ID (doesn't match `mem-XXXXXXXX`)                           |
+| `VALIDATION_ERROR`    | Malformed issue ID (doesn't match `m-XXXXXXXX`)                           |
 | `REFERENCE_NOT_FOUND` | No issue exists with the given ID                                           |
 | `HAS_CHILDREN`        | Issue has children and `--force` was not provided                           |
 | `INPUT_ERROR`         | `--cascade` provided without `--force`                                      |
@@ -715,7 +715,7 @@ Set or rename the title of an issue. Updates `updated_at`.
 
 ##### Usage Examples
 
-- `mem set title mem-a1b2c3d4 "Implement auth middleware"`
+- `mem set title m-a1b2c3d4 "Implement auth middleware"`
 
 ##### Response Format
 
@@ -724,7 +724,7 @@ Set or rename the title of an issue. Updates `updated_at`.
 ```json
 {
   "data": {
-    "id": "mem-a1b2c3d4"
+    "id": "m-a1b2c3d4"
   }
 }
 ```
@@ -734,7 +734,7 @@ Set or rename the title of an issue. Updates `updated_at`.
 ```json
 {
   "error": "DUPLICATE_TITLE",
-  "message": "A sibling issue mem-e5f6a7b8 already has the title 'Implement auth middleware'"
+  "message": "A sibling issue m-e5f6a7b8 already has the title 'Implement auth middleware'"
 }
 ```
 
@@ -753,7 +753,7 @@ Set or change the description of an issue. Updates `updated_at`.
 
 ##### Usage Examples
 
-- `mem set description mem-a1b2c3d4 "Add JWT validation to all protected routes"`
+- `mem set description m-a1b2c3d4 "Add JWT validation to all protected routes"`
 
 ##### Response Format
 
@@ -762,7 +762,7 @@ Set or change the description of an issue. Updates `updated_at`.
 ```json
 {
   "data": {
-    "id": "mem-a1b2c3d4"
+    "id": "m-a1b2c3d4"
   }
 }
 ```
@@ -807,8 +807,8 @@ Does not support `--cascade`. For cascade close or cascade reopen, use the dedic
 
 ##### Usage Examples
 
-- `mem set status mem-a1b2c3d4 in_progress`
-- `mem set status mem-a1b2c3d4 closed --force`
+- `mem set status m-a1b2c3d4 in_progress`
+- `mem set status m-a1b2c3d4 closed --force`
 
 ##### Response Format
 
@@ -817,7 +817,7 @@ Does not support `--cascade`. For cascade close or cascade reopen, use the dedic
 ```json
 {
   "data": {
-    "id": "mem-a1b2c3d4"
+    "id": "m-a1b2c3d4"
   }
 }
 ```
@@ -827,8 +827,8 @@ Does not support `--cascade`. For cascade close or cascade reopen, use the dedic
 ```json
 {
   "error": "OPEN_BLOCKERS",
-  "message": "Issue mem-a1b2c3d4 has 2 open blockers. Use --force to override.",
-  "blockers": ["mem-b5a6c7d8", "mem-c9d0e1f2"]
+  "message": "Issue m-a1b2c3d4 has 2 open blockers. Use --force to override.",
+  "blockers": ["m-b5a6c7d8", "m-c9d0e1f2"]
 }
 ```
 
@@ -849,7 +849,7 @@ Update the priority of an issue. Sets `priority` to the given value and updates 
 
 ##### Usage Examples
 
-- `mem set priority mem-a1b2c3d4 1`
+- `mem set priority m-a1b2c3d4 1`
 
 ##### Response Format
 
@@ -858,7 +858,7 @@ Update the priority of an issue. Sets `priority` to the given value and updates 
 ```json
 {
   "data": {
-    "id": "mem-a1b2c3d4"
+    "id": "m-a1b2c3d4"
   }
 }
 ```
@@ -899,8 +899,8 @@ Move an issue under a different parent. Sets `parent_id` to the new parent's ID 
 
 ##### Usage Examples
 
-- `mem move mem-a1b2c3d4 mem-f1e2d3c4`
-- `mem move mem-a1b2c3d4 --root`
+- `mem move m-a1b2c3d4 m-f1e2d3c4`
+- `mem move m-a1b2c3d4 --root`
 
 ##### Response Format
 
@@ -909,7 +909,7 @@ Move an issue under a different parent. Sets `parent_id` to the new parent's ID 
 ```json
 {
   "data": {
-    "id": "mem-a1b2c3d4"
+    "id": "m-a1b2c3d4"
   }
 }
 ```
@@ -919,7 +919,7 @@ Move an issue under a different parent. Sets `parent_id` to the new parent's ID 
 ```json
 {
   "error": "DEPTH_EXCEEDED",
-  "message": "Moving mem-a1b2c3d4 under mem-f1e2d3c4 would result in a maximum depth of 4, exceeding the limit of 3"
+  "message": "Moving m-a1b2c3d4 under m-f1e2d3c4 would result in a maximum depth of 4, exceeding the limit of 3"
 }
 ```
 
@@ -950,7 +950,7 @@ Add a blocking dependency to an issue. Appends `blocker-id` to the issue's `bloc
 
 ##### Usage Examples
 
-- `mem dep add mem-a1b2c3d4 mem-b5a6c7d8`
+- `mem dep add m-a1b2c3d4 m-b5a6c7d8`
 
 ##### Response Format
 
@@ -959,7 +959,7 @@ Add a blocking dependency to an issue. Appends `blocker-id` to the issue's `bloc
 ```json
 {
   "data": {
-    "id": "mem-a1b2c3d4"
+    "id": "m-a1b2c3d4"
   }
 }
 ```
@@ -969,7 +969,7 @@ Add a blocking dependency to an issue. Appends `blocker-id` to the issue's `bloc
 ```json
 {
   "error": "CYCLE_DETECTED",
-  "message": "Adding mem-b5a6c7d8 as a blocker of mem-a1b2c3d4 would create a blocking cycle: mem-a1b2c3d4 → mem-b5a6c7d8 → mem-a1b2c3d4"
+  "message": "Adding m-b5a6c7d8 as a blocker of m-a1b2c3d4 would create a blocking cycle: m-a1b2c3d4 → m-b5a6c7d8 → m-a1b2c3d4"
 }
 ```
 
@@ -994,7 +994,7 @@ Remove a blocking dependency from an issue. Removes `blocker-id` from the issue'
 
 ##### Usage Examples
 
-- `mem dep remove mem-a1b2c3d4 mem-b5a6c7d8`
+- `mem dep remove m-a1b2c3d4 m-b5a6c7d8`
 
 ##### Response Format
 
@@ -1003,7 +1003,7 @@ Remove a blocking dependency from an issue. Removes `blocker-id` from the issue'
 ```json
 {
   "data": {
-    "id": "mem-a1b2c3d4"
+    "id": "m-a1b2c3d4"
   }
 }
 ```
@@ -1013,7 +1013,7 @@ Remove a blocking dependency from an issue. Removes `blocker-id` from the issue'
 ```json
 {
   "error": "NOT_BLOCKED_BY",
-  "message": "Issue mem-a1b2c3d4 is not blocked by mem-b5a6c7d8"
+  "message": "Issue m-a1b2c3d4 is not blocked by m-b5a6c7d8"
 }
 ```
 
@@ -1044,8 +1044,8 @@ Add a relation between two issues. Appends `related-id` to the issue's `related_
 
 ##### Usage Examples
 
-- `mem link mem-a1b2c3d4 mem-e5f6a7b8`
-- `mem link mem-a1b2c3d4 mem-e5f6a7b8 --bidirectional`
+- `mem link m-a1b2c3d4 m-e5f6a7b8`
+- `mem link m-a1b2c3d4 m-e5f6a7b8 --bidirectional`
 
 ##### Response Format
 
@@ -1054,7 +1054,7 @@ Add a relation between two issues. Appends `related-id` to the issue's `related_
 ```json
 {
   "data": {
-    "id": "mem-a1b2c3d4"
+    "id": "m-a1b2c3d4"
   }
 }
 ```
@@ -1064,7 +1064,7 @@ Add a relation between two issues. Appends `related-id` to the issue's `related_
 ```json
 {
   "error": "MUTUAL_EXCLUSIVITY",
-  "message": "Cannot link mem-a1b2c3d4 to mem-e5f6a7b8: mem-e5f6a7b8 already appears in blocked_by"
+  "message": "Cannot link m-a1b2c3d4 to m-e5f6a7b8: m-e5f6a7b8 already appears in blocked_by"
 }
 ```
 
@@ -1095,8 +1095,8 @@ Remove a relation between two issues. Removes `related-id` from the issue's `rel
 
 ##### Usage Examples
 
-- `mem unlink mem-a1b2c3d4 mem-e5f6a7b8`
-- `mem unlink mem-a1b2c3d4 mem-e5f6a7b8 --bidirectional`
+- `mem unlink m-a1b2c3d4 m-e5f6a7b8`
+- `mem unlink m-a1b2c3d4 m-e5f6a7b8 --bidirectional`
 
 ##### Response Format
 
@@ -1105,7 +1105,7 @@ Remove a relation between two issues. Removes `related-id` from the issue's `rel
 ```json
 {
   "data": {
-    "id": "mem-a1b2c3d4"
+    "id": "m-a1b2c3d4"
   }
 }
 ```
@@ -1115,7 +1115,7 @@ Remove a relation between two issues. Removes `related-id` from the issue's `rel
 ```json
 {
   "error": "NOT_LINKED",
-  "message": "Issue mem-a1b2c3d4 does not have mem-e5f6a7b8 in its related_to"
+  "message": "Issue m-a1b2c3d4 does not have m-e5f6a7b8 in its related_to"
 }
 ```
 
@@ -1141,8 +1141,8 @@ Add a label to an issue. Appends a new entry to the issue's `labels` array and u
 
 ##### Usage Examples
 
-- `mem add label mem-a1b2c3d4 backend`
-- `mem add label mem-a1b2c3d4 "needs review"`
+- `mem add label m-a1b2c3d4 backend`
+- `mem add label m-a1b2c3d4 "needs review"`
 
 ##### Response Format
 
@@ -1151,7 +1151,7 @@ Add a label to an issue. Appends a new entry to the issue's `labels` array and u
 ```json
 {
   "data": {
-    "id": "mem-a1b2c3d4",
+    "id": "m-a1b2c3d4",
     "label_id": "lb-5e6f"
   }
 }
@@ -1164,7 +1164,7 @@ The response includes the generated array item ID for the new label entry, which
 ```json
 {
   "error": "DUPLICATE_LABEL",
-  "message": "Issue mem-a1b2c3d4 already has the label 'backend'"
+  "message": "Issue m-a1b2c3d4 already has the label 'backend'"
 }
 ```
 
@@ -1184,7 +1184,7 @@ Remove a label from an issue. Removes the entry with the matching array item ID 
 
 ##### Usage Examples
 
-- `mem remove label mem-a1b2c3d4 lb-5e6f`
+- `mem remove label m-a1b2c3d4 lb-5e6f`
 
 ##### Response Format
 
@@ -1193,7 +1193,7 @@ Remove a label from an issue. Removes the entry with the matching array item ID 
 ```json
 {
   "data": {
-    "id": "mem-a1b2c3d4"
+    "id": "m-a1b2c3d4"
   }
 }
 ```
@@ -1203,7 +1203,7 @@ Remove a label from an issue. Removes the entry with the matching array item ID 
 ```json
 {
   "error": "ENTRY_NOT_FOUND",
-  "message": "No label with ID 'lb-5e6f' found on issue mem-a1b2c3d4"
+  "message": "No label with ID 'lb-5e6f' found on issue m-a1b2c3d4"
 }
 ```
 
@@ -1265,8 +1265,8 @@ Add an acceptance criterion to an issue. Appends a new entry to the issue's `acc
 
 ##### Usage Examples
 
-- `mem add ac mem-a1b2c3d4 "All /api/* routes require a valid JWT"`
-- `mem add ac mem-a1b2c3d4 "Expired tokens return 401"`
+- `mem add ac m-a1b2c3d4 "All /api/* routes require a valid JWT"`
+- `mem add ac m-a1b2c3d4 "Expired tokens return 401"`
 
 ##### Response Format
 
@@ -1275,7 +1275,7 @@ Add an acceptance criterion to an issue. Appends a new entry to the issue's `acc
 ```json
 {
   "data": {
-    "id": "mem-a1b2c3d4",
+    "id": "m-a1b2c3d4",
     "ac_id": "ac-1a2b"
   }
 }
@@ -1288,7 +1288,7 @@ The response includes the generated array item ID for the new acceptance criteri
 ```json
 {
   "error": "LIMIT_EXCEEDED",
-  "message": "Issue mem-a1b2c3d4 already has 15 acceptance criteria (maximum)"
+  "message": "Issue m-a1b2c3d4 already has 15 acceptance criteria (maximum)"
 }
 ```
 
@@ -1307,7 +1307,7 @@ Remove an acceptance criterion from an issue. Removes the entry with the matchin
 
 ##### Usage Examples
 
-- `mem remove ac mem-a1b2c3d4 ac-1a2b`
+- `mem remove ac m-a1b2c3d4 ac-1a2b`
 
 ##### Response Format
 
@@ -1316,7 +1316,7 @@ Remove an acceptance criterion from an issue. Removes the entry with the matchin
 ```json
 {
   "data": {
-    "id": "mem-a1b2c3d4"
+    "id": "m-a1b2c3d4"
   }
 }
 ```
@@ -1326,7 +1326,7 @@ Remove an acceptance criterion from an issue. Removes the entry with the matchin
 ```json
 {
   "error": "ENTRY_NOT_FOUND",
-  "message": "No acceptance criterion with ID 'ac-1a2b' found on issue mem-a1b2c3d4"
+  "message": "No acceptance criterion with ID 'ac-1a2b' found on issue m-a1b2c3d4"
 }
 ```
 
@@ -1348,7 +1348,7 @@ Update the text of an existing acceptance criterion. Replaces the value of the e
 
 ##### Usage Examples
 
-- `mem update ac mem-a1b2c3d4 ac-1a2b "All /api/* and /admin/* routes require a valid JWT"`
+- `mem update ac m-a1b2c3d4 ac-1a2b "All /api/* and /admin/* routes require a valid JWT"`
 
 ##### Response Format
 
@@ -1357,7 +1357,7 @@ Update the text of an existing acceptance criterion. Replaces the value of the e
 ```json
 {
   "data": {
-    "id": "mem-a1b2c3d4"
+    "id": "m-a1b2c3d4"
   }
 }
 ```
@@ -1367,7 +1367,7 @@ Update the text of an existing acceptance criterion. Replaces the value of the e
 ```json
 {
   "error": "ENTRY_NOT_FOUND",
-  "message": "No acceptance criterion with ID 'ac-1a2b' found on issue mem-a1b2c3d4"
+  "message": "No acceptance criterion with ID 'ac-1a2b' found on issue m-a1b2c3d4"
 }
 ```
 
@@ -1392,8 +1392,8 @@ Add a note to an issue. Appends a new entry to the issue's `notes` array and upd
 
 ##### Usage Examples
 
-- `mem add note mem-a1b2c3d4 "Consider using jose library for JWT handling"`
-- `mem add note mem-a1b2c3d4 "Discussed with team — agreed to use RS256 signing"`
+- `mem add note m-a1b2c3d4 "Consider using jose library for JWT handling"`
+- `mem add note m-a1b2c3d4 "Discussed with team — agreed to use RS256 signing"`
 
 ##### Response Format
 
@@ -1402,7 +1402,7 @@ Add a note to an issue. Appends a new entry to the issue's `notes` array and upd
 ```json
 {
   "data": {
-    "id": "mem-a1b2c3d4",
+    "id": "m-a1b2c3d4",
     "note_id": "nt-9c0d"
   }
 }
@@ -1415,7 +1415,7 @@ The response includes the generated array item ID for the new note, which can be
 ```json
 {
   "error": "LIMIT_EXCEEDED",
-  "message": "Issue mem-a1b2c3d4 already has 30 notes (maximum)"
+  "message": "Issue m-a1b2c3d4 already has 30 notes (maximum)"
 }
 ```
 
@@ -1434,7 +1434,7 @@ Remove a note from an issue. Removes the entry with the matching array item ID f
 
 ##### Usage Examples
 
-- `mem remove note mem-a1b2c3d4 nt-9c0d`
+- `mem remove note m-a1b2c3d4 nt-9c0d`
 
 ##### Response Format
 
@@ -1443,7 +1443,7 @@ Remove a note from an issue. Removes the entry with the matching array item ID f
 ```json
 {
   "data": {
-    "id": "mem-a1b2c3d4"
+    "id": "m-a1b2c3d4"
   }
 }
 ```
@@ -1453,7 +1453,7 @@ Remove a note from an issue. Removes the entry with the matching array item ID f
 ```json
 {
   "error": "ENTRY_NOT_FOUND",
-  "message": "No note with ID 'nt-9c0d' found on issue mem-a1b2c3d4"
+  "message": "No note with ID 'nt-9c0d' found on issue m-a1b2c3d4"
 }
 ```
 
@@ -1475,7 +1475,7 @@ Update the text of an existing note. Replaces the value of the entry with the ma
 
 ##### Usage Examples
 
-- `mem update note mem-a1b2c3d4 nt-9c0d "Use jose library for JWT — confirmed it supports RS256 and EdDSA"`
+- `mem update note m-a1b2c3d4 nt-9c0d "Use jose library for JWT — confirmed it supports RS256 and EdDSA"`
 
 ##### Response Format
 
@@ -1484,7 +1484,7 @@ Update the text of an existing note. Replaces the value of the entry with the ma
 ```json
 {
   "data": {
-    "id": "mem-a1b2c3d4"
+    "id": "m-a1b2c3d4"
   }
 }
 ```
@@ -1494,7 +1494,7 @@ Update the text of an existing note. Replaces the value of the entry with the ma
 ```json
 {
   "error": "ENTRY_NOT_FOUND",
-  "message": "No note with ID 'nt-9c0d' found on issue mem-a1b2c3d4"
+  "message": "No note with ID 'nt-9c0d' found on issue m-a1b2c3d4"
 }
 ```
 
@@ -1567,12 +1567,12 @@ Default output level:
 {
   "data": [
     {
-      "id": "mem-a1b2c3d4",
+      "id": "m-a1b2c3d4",
       "title": "Implement auth middleware",
       "description": "Add JWT validation to all protected routes"
     },
     {
-      "id": "mem-e5f6a7b8",
+      "id": "m-e5f6a7b8",
       "title": "Fix login redirect loop",
       "description": null
     }
@@ -1665,16 +1665,16 @@ Default output level:
 {
   "data": [
     {
-      "id": "mem-a1b2c3d4",
+      "id": "m-a1b2c3d4",
       "title": "Implement auth middleware",
       "description": "Add JWT validation to all protected routes",
-      "blocked_by": ["mem-b5a6c7d8"]
+      "blocked_by": ["m-b5a6c7d8"]
     },
     {
-      "id": "mem-e5f6a7b8",
+      "id": "m-e5f6a7b8",
       "title": "Deploy to staging",
       "description": null,
-      "blocked_by": ["mem-d3e4f5a6"]
+      "blocked_by": ["m-d3e4f5a6"]
     }
   ]
 }
@@ -1833,12 +1833,12 @@ Default output level:
 {
   "data": [
     {
-      "id": "mem-a1b2c3d4",
+      "id": "m-a1b2c3d4",
       "title": "Implement auth middleware",
       "description": "Add JWT validation to all protected routes"
     },
     {
-      "id": "mem-e5f6a7b8",
+      "id": "m-e5f6a7b8",
       "title": "Fix JWT expiration handling",
       "description": null
     }
