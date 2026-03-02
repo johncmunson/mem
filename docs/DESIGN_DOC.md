@@ -100,10 +100,18 @@ type Issue = {
 
 ## ID Format
 
-IDs use the format `m-XXXXXXXX` where `XXXXXXXX` is 8 hex characters derived from a UUID or content hash.
+Issue IDs use the format `m-XXXXXXXX` where `XXXXXXXX` is 8 hex characters derived from a UUID or content hash.
 
 - The `m-` prefix makes IDs instantly recognizable when they appear in commit messages, branch names, or code comments. Without it, a bare `a1b2c3d4` is ambiguous — it could be a git SHA, a hex constant, or anything else.
 - The prefix provides a namespace if the system ever coexists with other ID schemes.
+
+Array item IDs use a shorter format with a type-specific prefix and 4 hex characters:
+
+| Type                | Format      | Example     |
+|---------------------|-------------|-------------|
+| Labels              | `lb-XXXX`   | `lb-5e6f`   |
+| Acceptance criteria | `ac-XXXX`   | `ac-1a2b`   |
+| Notes               | `nt-XXXX`   | `nt-9c0d`   |
 
 ## Issue Hierarchy
 
@@ -132,7 +140,7 @@ Three kinds of relationships exist between issues:
 mem <command> [options] [arguments]
 ```
 
-Subcommand style (e.g., `mem create`, `mem list`, `mem label add`). This leaves room for non-issue commands like `mem init`, `mem prime`, `mem doctor`.
+Subcommand style (e.g., `mem create`, `mem list`, `mem add label`). This leaves room for non-issue commands like `mem init`, `mem prime`, `mem doctor`.
 
 ### Agent Interaction
 
