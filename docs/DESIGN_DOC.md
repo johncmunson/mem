@@ -27,7 +27,6 @@ A structured, persistent memory system for task management that lives alongside 
 - [Invariants](#invariants)
 - [Distribution](#distribution)
 - [Open Questions](#open-questions)
-- [Future Considerations](#future-considerations)
 
 ---
 
