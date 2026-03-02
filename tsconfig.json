@@ -1,0 +1,114 @@
+{
+  "compilerOptions": {
+    // Smooths over CJS/ESM default-import mismatches so third-party
+    // CommonJS packages (e.g. commander, chalk) can be imported with
+    // `import x from "x"` syntax even when they lack proper ESM exports.
+    "esModuleInterop": true,
+
+    // Skips type-checking .d.ts files in node_modules. Without this,
+    // every dependency's bundled types are checked on every build —
+    // a significant compile-time cost for zero practical benefit.
+    "skipLibCheck": true,
+
+    // Emit ES2022 JavaScript. This is the latest stable target that
+    // Node 18+ supports natively, giving us top-level await, private
+    // class fields, Array.at(), Object.hasOwn(), and Error.cause
+    // without needing polyfills or downlevel transforms.
+    "target": "es2022",
+
+    // Allow .js files to coexist alongside .ts files in the source
+    // tree. Useful if config files, scripts, or generated code are
+    // plain JS — they can be imported without friction.
+    "allowJs": true,
+
+    // Permits `import config from "./config.json"` with full type
+    // inference. mem reads config.json at runtime; being able to
+    // import JSON directly keeps the code straightforward.
+    "resolveJsonModule": true,
+
+    // Forces every file to be treated as an ES module regardless of
+    // whether it contains import/export statements. Prevents the
+    // confusing "cannot redeclare block-scoped variable" errors that
+    // occur when TypeScript treats a file as a global script.
+    "moduleDetection": "force",
+
+    // Prevents TypeScript features that are unsafe when each file is
+    // transpiled in isolation (e.g. const enums across files, namespace
+    // merging). Required by most modern tooling and ensures that tsc
+    // output matches what single-file transpilers would produce.
+    "isolatedModules": true,
+
+    // Enforces `import type` / `export type` for type-only imports,
+    // eliminating phantom runtime imports that would fail at execution.
+    // Paired with module: NodeNext, also enforces correct ESM import
+    // syntax — .js extensions, no ambiguous bare specifiers.
+    "verbatimModuleSyntax": true,
+
+    // Enables the full suite of strict type-checking flags (strictNullChecks,
+    // noImplicitAny, strictFunctionTypes, etc.). Non-negotiable for a CLI
+    // tool that must handle edge cases in user input, file I/O, and JSON
+    // parsing without silent failures.
+    "strict": true,
+
+    // Array/object bracket access returns `T | undefined` instead of `T`.
+    // mem works heavily with JSONL records and user-supplied IDs — this
+    // forces explicit existence checks before accessing indexed data,
+    // catching a class of runtime errors at compile time.
+    "noUncheckedIndexedAccess": true,
+
+    // Requires the `override` keyword when a subclass method overrides
+    // a base class method. Small cost, catches accidental overrides
+    // and makes inheritance intent explicit.
+    "noImplicitOverride": true,
+
+    // Tells TypeScript to use Node.js ESM module resolution and emit
+    // rules. Implies moduleResolution: "NodeNext". This is the correct
+    // choice when tsc is the transpiler and the output runs on Node.js
+    // — it enforces .js extensions in imports and respects package.json
+    // "exports", matching Node's actual runtime resolution algorithm.
+    "module": "NodeNext",
+
+    // Build output goes to dist/. The package.json "exports" and "bin"
+    // fields point here, and "files": ["dist"] ensures only compiled
+    // output is published to npm.
+    "outDir": "dist",
+
+    // Emits .js.map files alongside the compiled JS. When consumers
+    // or contributors hit an error, stack traces and debuggers can
+    // map back to the original TypeScript source lines.
+    "sourceMap": true,
+
+    // Emits .d.ts files so that downstream consumers of the mem
+    // package get full type information and editor autocomplete
+    // for any programmatic API surface.
+    "declaration": true,
+
+    // Emits .tsbuildinfo for incremental compilation and signals
+    // that this package participates in a TypeScript project-references
+    // graph. The pnpm workspace is already set up — this enables
+    // faster rebuilds if workspace packages are added later.
+    "composite": true,
+
+    // Emits .d.ts.map files so that "Go to Definition" in an editor
+    // jumps to the original .ts source rather than the generated .d.ts.
+    // Essential for monorepo DX where packages reference each other.
+    "declarationMap": true,
+
+    // Only includes the es2022 standard library types. mem is a Node.js
+    // CLI tool with no browser surface — omitting "dom" and
+    // "dom.iterable" ensures that globals like `window`, `document`,
+    // and `fetch` (the browser overload) are not available, catching
+    // accidental browser API usage at compile time.
+    "lib": ["es2022"],
+
+    // All source lives under src/. Setting rootDir ensures the
+    // compiled output in dist/ mirrors the src/ directory structure
+    // without an extra src/ nesting level (i.e. dist/index.js, not
+    // dist/src/index.js).
+    "rootDir": "src"
+  },
+
+  // Only compile files under src/. Keeps tests, docs, config files,
+  // and scripts out of the build output.
+  "include": ["src"]
+}

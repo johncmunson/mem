@@ -5,6 +5,7 @@ Thus far, much effort has been put into designing exactly which commands should 
 I've begun work on this effort below in the Notes section. However, the primary concern of designing response structure has not yet been addressed.
 
 **Your task** is to design a cohesive response structure for all primary mem cli commands that read or write issues. Special commands like `mem doctor` or `mem prime` may be ignored for the time being. Strive for elegance and consistency as much as possible. Ensure that you are accounting for things like...
+
 - Reads vs writes
 - Create vs update
 - Single-ops vs multi-ops
@@ -16,6 +17,7 @@ I've begun work on this effort below in the Notes section. However, the primary 
 ### Design principles
 
 Here are some design principles to adhere to. Earlier principles generally take precedence over later principles in case of conflict.
+
 1. Single envelope - Every response is a JSON object with a fixed top-level shape.
 2. Hierarchical - Whole-response data/metadata/warnings/errors live at a higher level/layer. Per-issue data/metadata/warnings/errors live at a lower level/layer.
 3. Colocation - All data/metadata/warnings/errors related to a single issue are grouped together in a single object.
@@ -41,7 +43,7 @@ Errors included in a partial success response should be structured the same as f
 
 A command effecting multiple issues where ALL issues fail should respond using stderr.
 
-The stream determines *what kind of thing it is* (success vs. partial success vs. full rejection or error), not *how it's formatted*.
+The stream determines _what kind of thing it is_ (success vs. partial success vs. full rejection or error), not _how it's formatted_.
 
 This routing keeps stdout clean for piping and composition (`mem list | jq ...` never encounters an error object), while ensuring that agents — which see both streams as combined terminal output — always receive the full picture in a predictable, parseable format.
 

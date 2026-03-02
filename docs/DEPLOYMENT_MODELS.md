@@ -55,11 +55,11 @@ The concurrent mode external interface consists of:
 
 The three OCC error types remain valid across all deployment models, but the conditions under which they fire narrow as the storage model becomes more centralized:
 
-| Error                  | Distributed (Git)      | Local-Centralized (SQLite) | Cloud-Centralized (Postgres) |
-|------------------------|------------------------|----------------------------|------------------------------|
-| `stale_rev`            | Common                 | Common                     | Common                       |
-| `occ_reset`            | Common (branch switch, rebase, manual edit) | Rare (manual edit only) | Effectively impossible |
-| `snapshot_unavailable` | Possible (pruning window) | Possible, but could be made larger cheaply | Could retain unlimited history |
+| Error                  | Distributed (Git)                           | Local-Centralized (SQLite)                 | Cloud-Centralized (Postgres)   |
+| ---------------------- | ------------------------------------------- | ------------------------------------------ | ------------------------------ |
+| `stale_rev`            | Common                                      | Common                                     | Common                         |
+| `occ_reset`            | Common (branch switch, rebase, manual edit) | Rare (manual edit only)                    | Effectively impossible         |
+| `snapshot_unavailable` | Possible (pruning window)                   | Possible, but could be made larger cheaply | Could retain unlimited history |
 
 The error taxonomy doesn't need to change — some errors simply become increasingly rare or unreachable depending on the deployment model.
 
@@ -92,6 +92,7 @@ The current model. JSONL in `.mem/`, committed to git, every clone has its own c
 **Concurrent mode relevance:** Solves the local problem of multiple agents/processes hitting the same file on one machine. The pessimistic lock prevents torn writes; OCC prevents logical conflicts between sequential writers. `occ_reset` is a routine event (branch switches, rebases). Snapshot pruning means `snapshot_unavailable` is a real concern for long-running agents.
 
 **Strengths:**
+
 - Zero infrastructure. No server, no database, no network.
 - Full offline capability — the database is always local.
 - Audit trail comes free from git history.
@@ -100,6 +101,7 @@ The current model. JSONL in `.mem/`, committed to git, every clone has its own c
 - Exploratory branches get disposable issue databases for free.
 
 **Weaknesses:**
+
 - Scale ceiling. JSONL scans every line for every query. Fine for small-to-medium projects; degrades for large ones.
 - Merge conflicts still possible for edits to the same issue on different branches.
 - No access control — anyone who can clone can write.
@@ -119,6 +121,7 @@ A single SQLite database shared across multiple working directories on one machi
 **Concurrent mode relevance:** SQLite's own locking could subsume the pessimistic file lock layer entirely. OCC remains valuable for logical conflict detection between agents that read state, work for a while, then write back. `occ_reset` becomes rare — there are no branch switches changing the database out from under the OCC state, since both live outside the repo. `snapshot_unavailable` could be made cheaper by retaining more history (SQLite can store change records more efficiently than full-file snapshots).
 
 **Strengths:**
+
 - Faster queries (indexing, SQL).
 - No merge conflicts — there's one database, not one per branch.
 - Multiple repo clones and worktrees share a single source of truth.
@@ -126,6 +129,7 @@ A single SQLite database shared across multiple working directories on one machi
 - Branch switching doesn't disrupt the issue database or OCC state.
 
 **Weaknesses:**
+
 - Single-machine only. No collaboration across machines without an additional sync layer.
 - No git audit trail — would need its own change history mechanism.
 - Issues don't travel with the code. No issue changes in PR diffs.
@@ -145,12 +149,14 @@ A hosted `mem` service. All developers and agents across machines talk to one se
 **Concurrent mode relevance:** The `--rev` abstraction maps directly — it becomes analogous to an ETag or transaction sequence number. Per-issue conflict detection maps onto row-level comparisons. The pessimistic file lock is replaced by database-level concurrency control (row locks, serializable transactions). `occ_reset` becomes effectively impossible — there are no out-of-band file changes because the server controls all writes. `snapshot_unavailable` could be eliminated entirely by retaining unlimited change history in a `changes` table, though bounded retention may still be a sensible cost/performance tradeoff.
 
 **Strengths:**
+
 - True multi-machine, multi-developer collaboration.
 - Centralized access control, identity, and audit logging.
 - Unlimited query capability (Postgres).
 - No merge conflicts, no sync complexity.
 
 **Weaknesses:**
+
 - Requires infrastructure — a running server, a database, network access.
 - Network latency on every command. Agent workflows that issue many sequential `mem` commands would feel this.
 - Offline work is impossible without a local caching layer (which pushes toward the hybrid model).
@@ -169,11 +175,13 @@ A local database on each machine (SQLite) for speed and offline capability, with
 **Concurrent mode relevance:** OCC applies at two distinct boundaries. Locally, it prevents conflicts between agents on the same machine (same as local-centralized). At the sync boundary, it detects conflicts between changes from different machines. This is a new class of problem — sync conflict resolution is distinct from concurrent-write conflict resolution. The `stale_rev` concept extends naturally (your local rev is behind the central rev), but the resolution may need to be richer: the sync layer might need to auto-merge non-conflicting changes rather than simply rejecting, since round-tripping a rejection to an agent that has already moved on is more disruptive than in the synchronous case.
 
 **Strengths:**
+
 - Combines local speed with central consistency.
 - Full offline capability — degrades gracefully to local-only.
 - Multi-machine collaboration without network latency on every command.
 
 **Weaknesses:**
+
 - Significant complexity. Two databases, a sync protocol, and conflict resolution at the sync boundary.
 - Eventual consistency — an agent on machine A doesn't see machine B's writes until sync completes.
 - Sync conflicts are harder to reason about than local concurrency conflicts.
@@ -224,14 +232,14 @@ Spikes, prototypes, and "let me try this" branches that might be abandoned witho
 
 ### Workflow-Model Summary
 
-| Workflow | Better model | Why |
-|---|---|---|
-| Branch switching (active work) | Local-centralized | Unified view, no vanishing issues |
-| Git worktrees | Local-centralized | Shared visibility across concurrent work streams |
-| Multiple clones | Local-centralized | Same as worktrees — structurally identical problem |
-| Exploratory/throwaway branches | Distributed | Issues die automatically with abandoned branches |
-| Issues reviewed alongside code (PR-style) | Distributed | Issue changes appear in the PR diff |
-| Long-lived feature branches with branch-specific planning | Either | Trade-off between isolation and visibility |
+| Workflow                                                  | Better model      | Why                                                |
+| --------------------------------------------------------- | ----------------- | -------------------------------------------------- |
+| Branch switching (active work)                            | Local-centralized | Unified view, no vanishing issues                  |
+| Git worktrees                                             | Local-centralized | Shared visibility across concurrent work streams   |
+| Multiple clones                                           | Local-centralized | Same as worktrees — structurally identical problem |
+| Exploratory/throwaway branches                            | Distributed       | Issues die automatically with abandoned branches   |
+| Issues reviewed alongside code (PR-style)                 | Distributed       | Issue changes appear in the PR diff                |
+| Long-lived feature branches with branch-specific planning | Either            | Trade-off between isolation and visibility         |
 
 ## Agent & Team Workflow Patterns
 
@@ -244,6 +252,7 @@ Ephemeral, stateless agents running in CI that read or mutate issues based on pi
 These agents have no persistent state between runs — no rev to carry forward, no accumulated context. Each invocation is a fresh read-mutate cycle.
 
 **Deployment model affinity:**
+
 - **Distributed:** Works naturally. The CI environment clones the repo, mutates, commits, pushes. The database is already there.
 - **Local-centralized:** Awkward. The CI runner and the developer's machine would need to share a SQLite database, which only works if they're on the same machine.
 - **Cloud-centralized:** Clean fit. The CI agent hits the same API as everyone else. Needs credentials/access but gains simplicity.
@@ -258,6 +267,7 @@ An agent working on a multi-step task might want to stage a batch of mutations (
 A sandbox or transaction model would let an agent open a speculative context, make many mutations against a local draft, and commit or rollback the batch.
 
 **Deployment model affinity:**
+
 - **Distributed:** The sandbox is conceptually a set of uncommitted file changes. Could be implemented as a temp copy of the JSONL file that gets swapped in on commit.
 - **Local-centralized / Cloud-centralized:** Maps naturally onto database transactions. SQLite and Postgres both support this natively.
 - **Hybrid:** Sandboxed writes could be local-only until committed, then synced.
@@ -269,6 +279,7 @@ A sandbox or transaction model would let an agent open a speculative context, ma
 A single `mem` database shared across multiple related repositories. In microservices or multi-repo projects, issues often span repo boundaries ("API change in repo A requires client update in repo B").
 
 **Deployment model affinity:**
+
 - **Distributed:** Awkward. There's no single repo to commit the database to. Would require a dedicated "meta" repo or a submodule-like mechanism.
 - **Local-centralized:** Natural fit. A SQLite database in `~/.mem/workspaces/<workspace-name>/` can be referenced from multiple repo checkouts.
 - **Cloud-centralized:** Natural fit. The server holds one database; repos are just metadata/labels on issues.
@@ -279,6 +290,7 @@ A single `mem` database shared across multiple related repositories. In microser
 Formalized read-only access for dashboards, monitoring tools, or stakeholders who need visibility without mutation capability.
 
 **Deployment model affinity:**
+
 - **Distributed:** Essentially unenforceable. Anyone who can clone can write to their local copy.
 - **Local-centralized:** Possible via file permissions on the SQLite database.
 - **Cloud-centralized:** Trivial to enforce at the server/API layer with role-based access.
@@ -290,12 +302,12 @@ Formalized read-only access for dashboards, monitoring tools, or stakeholders wh
 
 Concurrent mode solves local concurrency — multiple processes on one machine writing to the same database simultaneously. It is relevant in every deployment model, but its implementation complexity varies:
 
-| Deployment Model    | Pessimistic Locking            | OCC                                    |
-|---------------------|--------------------------------|----------------------------------------|
-| Distributed (JSONL) | File lock (`O_CREAT \| O_EXCL`) | Snapshot-based diffing, file-level rev |
-| Local-centralized   | SQLite WAL / built-in locking  | Row-level versioning or same rev scheme |
-| Cloud-centralized   | Database transactions          | Row-level versioning, sequence-based rev |
-| Hybrid              | SQLite locally, Postgres centrally | OCC at both local and sync boundaries |
+| Deployment Model    | Pessimistic Locking                | OCC                                      |
+| ------------------- | ---------------------------------- | ---------------------------------------- |
+| Distributed (JSONL) | File lock (`O_CREAT \| O_EXCL`)    | Snapshot-based diffing, file-level rev   |
+| Local-centralized   | SQLite WAL / built-in locking      | Row-level versioning or same rev scheme  |
+| Cloud-centralized   | Database transactions              | Row-level versioning, sequence-based rev |
+| Hybrid              | SQLite locally, Postgres centrally | OCC at both local and sync boundaries    |
 
 The external interface (`--rev`, partial success, error types) stays the same across all models. The implementation behind it changes.
 

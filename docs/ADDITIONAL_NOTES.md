@@ -16,7 +16,7 @@ Errors included in a partial success response should be structured the same as f
 
 A command effecting multiple issues where ALL issues fail should respond using stderr.
 
-The stream determines *what kind of thing it is* (success vs. partial success vs. full rejection or error), not *how it's formatted*.
+The stream determines _what kind of thing it is_ (success vs. partial success vs. full rejection or error), not _how it's formatted_.
 
 This routing keeps stdout clean for piping and composition (`mem list | jq ...` never encounters an error object), while ensuring that agents — which see both streams as combined terminal output — always receive the full picture in a predictable, parseable format.
 

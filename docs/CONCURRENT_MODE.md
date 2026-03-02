@@ -126,7 +126,7 @@ Every mutation follows this sequence while holding the lock:
 
 ### Crash Safety
 
-The ordering of steps 4 and 5 is intentional. The file write happens *before* the meta update. If a crash occurs between them, the file has advanced but `meta.json` is behind — a state that is detectable via content hashing and recoverable. The reverse (meta ahead of file) would reference a revision that doesn't exist on disk, which is harder to reason about and recover from.
+The ordering of steps 4 and 5 is intentional. The file write happens _before_ the meta update. If a crash occurs between them, the file has advanced but `meta.json` is behind — a state that is detectable via content hashing and recoverable. The reverse (meta ahead of file) would reference a revision that doesn't exist on disk, which is harder to reason about and recover from.
 
 A crash at any other point in the sequence is similarly safe:
 
@@ -219,7 +219,11 @@ For example, `mem delete mem-aaaa mem-bbbb mem-cccc --rev 6` where only `mem-bbb
   "rev": 12,
   "results": [
     { "id": "mem-aaaa", "status": "ok" },
-    { "id": "mem-bbbb", "status": "conflict", "message": "Issue mem-bbbb was modified between rev 6 and rev 11." },
+    {
+      "id": "mem-bbbb",
+      "status": "conflict",
+      "message": "Issue mem-bbbb was modified between rev 6 and rev 11."
+    },
     { "id": "mem-cccc", "status": "ok" }
   ]
 }
@@ -241,8 +245,17 @@ When a cascade command lists multiple root IDs, the two rules compose naturally.
 {
   "rev": 12,
   "results": [
-    { "id": "mem-aaaa", "status": "ok", "affected": ["mem-aaaa", "mem-1111", "mem-2222"] },
-    { "id": "mem-bbbb", "status": "conflict", "conflicting_issues": ["mem-4444"], "message": "Issue mem-4444 was modified between rev 9 and rev 11." },
+    {
+      "id": "mem-aaaa",
+      "status": "ok",
+      "affected": ["mem-aaaa", "mem-1111", "mem-2222"]
+    },
+    {
+      "id": "mem-bbbb",
+      "status": "conflict",
+      "conflicting_issues": ["mem-4444"],
+      "message": "Issue mem-4444 was modified between rev 9 and rev 11."
+    },
     { "id": "mem-cccc", "status": "ok", "affected": ["mem-cccc", "mem-3333"] }
   ]
 }
@@ -254,7 +267,7 @@ These semantics apply uniformly to any command that accepts multiple IDs or oper
 
 If any writes in a partially successful command succeed, the file has changed and the rev bumps. The response always includes the resulting rev.
 
-Agents should use this rev for their next command rather than attempting to compute it. Under partial success, the agent's prior rev is doubly stale — behind both the concurrent writes that caused the conflict *and* the writes that just succeeded on the agent's own behalf.
+Agents should use this rev for their next command rather than attempting to compute it. Under partial success, the agent's prior rev is doubly stale — behind both the concurrent writes that caused the conflict _and_ the writes that just succeeded on the agent's own behalf.
 
 ### Snapshots
 
@@ -264,7 +277,7 @@ A snapshot captures the pre-write state of the file, taken at step 3 of the [wri
 
 #### Storage and Retention
 
-Snapshots are stored in `.mem/snapshots/` as `issues.rev{N}.jsonl`, where `N` is the current rev at the time the snapshot is taken (i.e., the rev *before* the write increments it). A snapshot at rev 7 represents the state of `issues.jsonl` as it existed when rev 7 was the current rev — immediately before the write that produced rev 8.
+Snapshots are stored in `.mem/snapshots/` as `issues.rev{N}.jsonl`, where `N` is the current rev at the time the snapshot is taken (i.e., the rev _before_ the write increments it). A snapshot at rev 7 represents the state of `issues.jsonl` as it existed when rev 7 was the current rev — immediately before the write that produced rev 8.
 
 The retention window is **30 snapshots**. This is a fixed default, not currently configurable. Thirty revisions of history provides substantial runway for agents that fall behind while working on long tasks, while bounding disk usage to at most 30x the size of `issues.jsonl`.
 
@@ -326,7 +339,7 @@ This asymmetry is essential, not incidental. Reads are lock-free (see [Lock Scop
 - Rev numbers from different branches collide. Both branches independently reach "rev 5," so a snapshot from `feature-a` is overwritten by one from `feature-b` — or worse, treated as if it belongs to the current branch's history.
 - OCC diffs compare the current file against a snapshot from an unrelated branch, producing nonsensical conflict decisions.
 
-Content hashing detects this incoherence and resets before any damage is done. It is mechanism-based rather than policy-based: it doesn't need to know *why* the file changed, only *that* it changed. This makes it robust against any source of external mutation, not just branch switches.
+Content hashing detects this incoherence and resets before any damage is done. It is mechanism-based rather than policy-based: it doesn't need to know _why_ the file changed, only _that_ it changed. This makes it robust against any source of external mutation, not just branch switches.
 
 #### Why `meta.json` Is Gitignored
 
@@ -354,7 +367,7 @@ Bootstrap and OCC reset share the same initialization logic — purge snapshots,
 
 - **Reset** rejects the current write. The agent's `--rev` was issued against an OCC history that has been invalidated. Allowing the write would silently bypass conflict detection.
 
-- **Bootstrap** allows the current write to proceed. No prior OCC state existed, so there is nothing to be stale *against*. The agent's `--rev` (if provided) is checked against rev 1, which is the only sensible baseline.
+- **Bootstrap** allows the current write to proceed. No prior OCC state existed, so there is nothing to be stale _against_. The agent's `--rev` (if provided) is checked against rev 1, which is the only sensible baseline.
 
 This distinction matters for implementation: the code path that detects "no `meta.json`" must not be conflated with the code path that detects "hash mismatch." They share setup logic but have opposite outcomes.
 
@@ -374,7 +387,11 @@ The agent's `--rev` is behind the current rev, and one or more targeted issues h
   "message": "Write rejected: issues have changed since rev 6.",
   "conflicting_issues": ["mem-a1b2c3d4"],
   "changelog": [
-    { "id": "mem-a1b2c3d4", "type": "modified", "fields_changed": ["status", "priority"] },
+    {
+      "id": "mem-a1b2c3d4",
+      "type": "modified",
+      "fields_changed": ["status", "priority"]
+    },
     { "id": "mem-e5f6a7b8", "type": "created" }
   ]
 }
@@ -419,6 +436,7 @@ The agent's `--rev` is so far behind that its snapshot has been pruned. The OCC 
 This is a softer failure than an OCC reset. The OCC state is coherent — the rev is trustworthy and snapshots exist for recent history — but the agent has fallen too far behind for fine-grained diffing.
 
 **Recovery:** two options depending on how much context the agent needs:
+
 - `mem changelog --since 22` for a partial view of recent changes (sacrificing visibility into revs 3–21).
 - `mem list` for a complete re-read.
 
@@ -446,7 +464,11 @@ Internally, `mem changelog` uses the same snapshot-diffing machinery as the OCC 
   "since": 5,
   "changes": [
     { "id": "mem-a1b2c3d4", "type": "created" },
-    { "id": "mem-e5f6a7b8", "type": "modified", "fields_changed": ["status", "priority"] },
+    {
+      "id": "mem-e5f6a7b8",
+      "type": "modified",
+      "fields_changed": ["status", "priority"]
+    },
     { "id": "mem-c9d0e1f2", "type": "deleted" }
   ]
 }

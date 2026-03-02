@@ -72,29 +72,29 @@ The `.mem/` directory lives at the project root as a dotfile, committed to git.
 ```
 .mem/
 ├── issues.jsonl
-└── config.json       # If needed (TBD)
+└── config.json
 ```
 
 ## Schema
 
 ```ts
-type ArrayItem<T> = { id: string, value: T };
+type ArrayItem<T> = { id: string; value: T };
 
 type Issue = {
-  id: string;                      // Hash ID, fixed 8-char hex with prefix, e.g. "m-a1b2c3d4"
-  title: string;                   // Required, max 300 chars
-  description?: string;            // Optional, max 2500 chars
-  status: "open" | "in_progress" | "closed";
-  priority: number;                // 0-4 (0=critical, 4=low)
-  acceptance_criteria?: ArrayItem<string>[];  // Max 15 entries, max 300 chars each
-  labels?: ArrayItem<string>[];               // Max 10 entries, deduped and sorted canonically on write
-  notes?: ArrayItem<string>[];                // Max 30 entries, max 500 chars each
-  parent_id?: string;              // Optional, ID of parent issue
-  blocked_by?: string[];           // IDs of blocking issues
-  related_to?: string[];           // IDs for loose one-way or bidirectional relationships
-  created_at: string;              // RFC 3339 timestamp
-  updated_at?: string;             // RFC 3339; absent at creation, required after first mutation
-  closed_at?: string;              // RFC 3339; present only when status === "closed"
+  id: string; // Hash ID, fixed 8-char hex with prefix, e.g. "m-a1b2c3d4"
+  title: string; // Required, max 300 chars
+  description?: string; // Optional, max 2500 chars
+  status: 'open' | 'in_progress' | 'closed';
+  priority: number; // 0-4 (0=critical, 4=low)
+  acceptance_criteria?: ArrayItem<string>[]; // Max 15 entries, max 300 chars each
+  labels?: ArrayItem<string>[]; // Max 10 entries, deduped and sorted canonically on write
+  notes?: ArrayItem<string>[]; // Max 30 entries, max 500 chars each
+  parent_id?: string; // Optional, ID of parent issue
+  blocked_by?: string[]; // IDs of blocking issues
+  related_to?: string[]; // IDs for loose one-way or bidirectional relationships
+  created_at: string; // RFC 3339 timestamp
+  updated_at?: string; // RFC 3339; absent at creation, required after first mutation
+  closed_at?: string; // RFC 3339; present only when status === "closed"
 };
 ```
 
@@ -107,11 +107,11 @@ Issue IDs use the format `m-XXXXXXXX` where `XXXXXXXX` is 8 hex characters deriv
 
 Array item IDs use a shorter format with a type-specific prefix and 4 hex characters:
 
-| Type                | Format      | Example     |
-|---------------------|-------------|-------------|
-| Labels              | `lb-XXXX`   | `lb-5e6f`   |
-| Acceptance criteria | `ac-XXXX`   | `ac-1a2b`   |
-| Notes               | `nt-XXXX`   | `nt-9c0d`   |
+| Type                | Format    | Example   |
+| ------------------- | --------- | --------- |
+| Labels              | `lb-XXXX` | `lb-5e6f` |
+| Acceptance criteria | `ac-XXXX` | `ac-1a2b` |
+| Notes               | `nt-XXXX` | `nt-9c0d` |
 
 ## Issue Hierarchy
 
@@ -125,7 +125,7 @@ Issues support a single optional `parent_id`, which allows a tree hierarchy to e
 Three kinds of relationships exist between issues:
 
 | Field        | Semantics                                                          |
-|--------------|--------------------------------------------------------------------|
+| ------------ | ------------------------------------------------------------------ |
 | `parent_id`  | Structural hierarchy (parent-child)                                |
 | `blocked_by` | Dependency — this issue cannot proceed until blockers are resolved |
 | `related_to` | Loose, informational — one-way or bidirectional                    |
@@ -229,14 +229,14 @@ The response confirms creation and provides the generated ID — the one piece o
 
 Error codes applicable to `mem create`:
 
-| Code                   | Trigger                                                                      |
-|------------------------|------------------------------------------------------------------------------|
-| `VALIDATION_ERROR`     | A field value fails schema constraints (too long, out of range, wrong type)  |
-| `REFERENCE_NOT_FOUND`  | `parent_id` references a nonexistent issue                                   |
-| `DEPTH_EXCEEDED`       | Creating this child would exceed the max hierarchy depth of 3                |
-| `INPUT_ERROR`          | Malformed JSON via `--json`, or `--json` combined with individual field flags |
-| `NOT_INITIALIZED`      | `.mem/` directory not found; run `mem init` first                            |
-| `DUPLICATE_TITLE`      | A sibling issue, <id>, already exists with the same title                    |
+| Code                  | Trigger                                                                       |
+| --------------------- | ----------------------------------------------------------------------------- |
+| `VALIDATION_ERROR`    | A field value fails schema constraints (too long, out of range, wrong type)   |
+| `REFERENCE_NOT_FOUND` | `parent_id` references a nonexistent issue                                    |
+| `DEPTH_EXCEEDED`      | Creating this child would exceed the max hierarchy depth of 3                 |
+| `INPUT_ERROR`         | Malformed JSON via `--json`, or `--json` combined with individual field flags |
+| `NOT_INITIALIZED`     | `.mem/` directory not found; run `mem init` first                             |
+| `DUPLICATE_TITLE`     | A sibling issue, <id>, already exists with the same title                     |
 
 #### `mem list`
 
@@ -246,41 +246,41 @@ List issues, with support for filtering, sorting, limiting, and controlling outp
 
 **Filtering:**
 
-| Flag                    | Description                                                              |
-|-------------------------|--------------------------------------------------------------------------|
-| `--status <value>`      | Filter by status (`open`, `in_progress`, `closed`)                       |
-| `--priority <value>`    | Filter by priority (`0`–`4`)                                             |
-| `--label <label>`       | Filter to issues carrying this label                                     |
-| `--root`                | Filter to root issues only (no `parent_id`)                              |
-| `--leaf`                | Filter to leaf issues only (no children, mutually exclusive with --root) |
+| Flag                 | Description                                                              |
+| -------------------- | ------------------------------------------------------------------------ |
+| `--status <value>`   | Filter by status (`open`, `in_progress`, `closed`)                       |
+| `--priority <value>` | Filter by priority (`0`–`4`)                                             |
+| `--label <label>`    | Filter to issues carrying this label                                     |
+| `--root`             | Filter to root issues only (no `parent_id`)                              |
+| `--leaf`             | Filter to leaf issues only (no children, mutually exclusive with --root) |
 
 Multiple filters may be combined in a single invocation; they are ANDed together. Repeating the same flag (e.g. `--label bug --label ux`) is allowed where it makes sense and ORs within that flag. `--parent` and `--root` are mutually exclusive.
 
 **Sorting:**
 
-| Flag              | Description                                                                 |
-|-------------------|-----------------------------------------------------------------------------|
-| `--sort <field>`  | Sort by field: `created_at`, `updated_at`, `priority`, `status`, `title`    |
-| `--asc`           | Sort ascending                                                              |
-| `--desc`          | Sort descending                                                             |
+| Flag             | Description                                                              |
+| ---------------- | ------------------------------------------------------------------------ |
+| `--sort <field>` | Sort by field: `created_at`, `updated_at`, `priority`, `status`, `title` |
+| `--asc`          | Sort ascending                                                           |
+| `--desc`         | Sort descending                                                          |
 
 Default sort is `created_at` descending (newest first). `--asc` and `--desc` are mutually exclusive; if neither is provided, the direction falls back to the default for the chosen sort field: `priority` defaults ascending (critical first), all others default descending.
 
 **Limiting:**
 
-| Flag           | Description                    |
-|----------------|--------------------------------|
-| `--limit <n>`  | Return at most `n` results     |
+| Flag          | Description                |
+| ------------- | -------------------------- |
+| `--limit <n>` | Return at most `n` results |
 
 No default limit — all matching issues are returned unless `--limit` is specified.
 
 **Output level:**
 
-| Flag          | Fields included                                          |
-|---------------|----------------------------------------------------------|
-| *(none)*      | `id`, `title`, `description`                             |
-| `--compact`   | `id`, `title`                                            |
-| `--verbose`   | `id`, `title`, `description`, `notes`, `acceptance_criteria` |
+| Flag        | Fields included                                              |
+| ----------- | ------------------------------------------------------------ |
+| _(none)_    | `id`, `title`, `description`                                 |
+| `--compact` | `id`, `title`                                                |
+| `--verbose` | `id`, `title`, `description`, `notes`, `acceptance_criteria` |
 
 `--compact` and `--verbose` are mutually exclusive.
 
@@ -333,12 +333,12 @@ When no issues match the filters, `data` is an empty array:
 
 Error codes applicable to `mem list`:
 
-| Code                  | Trigger                                                                     |
-|-----------------------|-----------------------------------------------------------------------------|
-| `VALIDATION_ERROR`    | Invalid flag value (bad status, priority out of range, non-positive limit)  |
-| `REFERENCE_NOT_FOUND` | `--parent` references a nonexistent issue                                   |
+| Code                  | Trigger                                                                                                |
+| --------------------- | ------------------------------------------------------------------------------------------------------ |
+| `VALIDATION_ERROR`    | Invalid flag value (bad status, priority out of range, non-positive limit)                             |
+| `REFERENCE_NOT_FOUND` | `--parent` references a nonexistent issue                                                              |
 | `INPUT_ERROR`         | Mutually exclusive flags combined (`--compact` + `--verbose`, `--leaf` + `--root`, `--asc` + `--desc`) |
-| `NOT_INITIALIZED`     | `.mem/` directory not found; run `mem init` first                           |
+| `NOT_INITIALIZED`     | `.mem/` directory not found; run `mem init` first                                                      |
 
 #### `mem show <id>`
 
@@ -348,14 +348,14 @@ Show the complete state of a single issue, including all schema fields. Optional
 
 **Related issues:**
 
-| Flag           | Description                                                            |
-|----------------|------------------------------------------------------------------------|
-| `--children`   | Include direct children of this issue                                  |
-| `--parent`     | Include the parent issue                                               |
-| `--siblings`   | Include sibling issues (other issues sharing the same parent)          |
-| `--blockers`   | Include issues that block this issue (`blocked_by` references)         |
-| `--blocking`   | Include issues that this issue blocks (reverse `blocked_by` lookup)    |
-| `--relations`  | Include loosely related issues (`related_to` references)               |
+| Flag          | Description                                                         |
+| ------------- | ------------------------------------------------------------------- |
+| `--children`  | Include direct children of this issue                               |
+| `--parent`    | Include the parent issue                                            |
+| `--siblings`  | Include sibling issues (other issues sharing the same parent)       |
+| `--blockers`  | Include issues that block this issue (`blocked_by` references)      |
+| `--blocking`  | Include issues that this issue blocks (reverse `blocked_by` lookup) |
+| `--relations` | Include loosely related issues (`related_to` references)            |
 
 Multiple flags may be combined in a single invocation. When no relationship flags are provided, only the target issue is returned. Each flag adds a corresponding key to the response — the key is absent when the flag is not provided.
 
@@ -392,7 +392,10 @@ Without relationship flags — `data` is the full issue object:
       { "id": "lb-7a8b", "value": "security" }
     ],
     "notes": [
-      { "id": "nt-9c0d", "value": "Consider using jose library for JWT handling" }
+      {
+        "id": "nt-9c0d",
+        "value": "Consider using jose library for JWT handling"
+      }
     ],
     "parent_id": "m-f1e2d3c4",
     "blocked_by": ["m-b5a6c7d8"],
@@ -412,11 +415,17 @@ With relationship flags (e.g., `--children --blockers`) — corresponding keys a
     "title": "Implement auth middleware",
     "...": "...all other issue fields...",
     "children": [
-      { /** all issue fields */ },
-      { /** all issue fields */ }
+      {
+        /** all issue fields */
+      },
+      {
+        /** all issue fields */
+      }
     ],
     "blockers": [
-      { /** all issue fields */ }
+      {
+        /** all issue fields */
+      }
     ]
   }
 }
@@ -435,11 +444,11 @@ With relationship flags (e.g., `--children --blockers`) — corresponding keys a
 
 Error codes applicable to `mem show`:
 
-| Code                  | Trigger                                            |
-|-----------------------|----------------------------------------------------|
-| `VALIDATION_ERROR`    | Malformed issue ID (doesn't match `m-XXXXXXXX`)  |
-| `REFERENCE_NOT_FOUND` | No issue exists with the given ID                  |
-| `NOT_INITIALIZED`     | `.mem/` directory not found; run `mem init` first  |
+| Code                  | Trigger                                           |
+| --------------------- | ------------------------------------------------- |
+| `VALIDATION_ERROR`    | Malformed issue ID (doesn't match `m-XXXXXXXX`)   |
+| `REFERENCE_NOT_FOUND` | No issue exists with the given ID                 |
+| `NOT_INITIALIZED`     | `.mem/` directory not found; run `mem init` first |
 
 #### `mem start <id>`
 
@@ -451,9 +460,9 @@ Start an issue. Sets `status` to `"in_progress"` and updates `updated_at`.
 
 ##### Flags
 
-| Flag          | Description                                       |
-|---------------|---------------------------------------------------|
-| `--force`     | Allow starting an issue that has open blockers.   |
+| Flag      | Description                                     |
+| --------- | ----------------------------------------------- |
+| `--force` | Allow starting an issue that has open blockers. |
 
 ##### Usage Examples
 
@@ -484,14 +493,14 @@ Start an issue. Sets `status` to `"in_progress"` and updates `updated_at`.
 
 Error codes applicable to `mem start`:
 
-| Code                   | Trigger                                                                     |
-|------------------------|-----------------------------------------------------------------------------|
-| `VALIDATION_ERROR`     | Malformed issue ID (doesn't match `m-XXXXXXXX`)                           |
-| `REFERENCE_NOT_FOUND`  | No issue exists with the given ID                                           |
-| `ALREADY_IN_PROGRESS`  | Issue is already in `"in_progress"` status                                  |
-| `ALREADY_CLOSED`       | Issue is in `"closed"` status; use `mem reopen` first                       |
-| `OPEN_BLOCKERS`        | Issue has open blockers and `--force` was not provided                      |
-| `NOT_INITIALIZED`      | `.mem/` directory not found; run `mem init` first                           |
+| Code                  | Trigger                                                |
+| --------------------- | ------------------------------------------------------ |
+| `VALIDATION_ERROR`    | Malformed issue ID (doesn't match `m-XXXXXXXX`)        |
+| `REFERENCE_NOT_FOUND` | No issue exists with the given ID                      |
+| `ALREADY_IN_PROGRESS` | Issue is already in `"in_progress"` status             |
+| `ALREADY_CLOSED`      | Issue is in `"closed"` status; use `mem reopen` first  |
+| `OPEN_BLOCKERS`       | Issue has open blockers and `--force` was not provided |
+| `NOT_INITIALIZED`     | `.mem/` directory not found; run `mem init` first      |
 
 #### `mem close <id>`
 
@@ -504,10 +513,10 @@ Close an issue. Sets `status` to `"closed"`, sets `closed_at` to the current tim
 
 ##### Flags
 
-| Flag          | Description                                                                                 |
-|---------------|---------------------------------------------------------------------------------------------|
-| `--force`     | Allow closing an issue that has open children. Without `--cascade`, children are left open. |
-| `--cascade`   | Close all open children and descendants. Must be combined with `--force`.                   |
+| Flag        | Description                                                                                 |
+| ----------- | ------------------------------------------------------------------------------------------- |
+| `--force`   | Allow closing an issue that has open children. Without `--cascade`, children are left open. |
+| `--cascade` | Close all open children and descendants. Must be combined with `--force`.                   |
 
 ##### Usage Examples
 
@@ -554,15 +563,15 @@ With `--cascade`:
 
 Error codes applicable to `mem close`:
 
-| Code                  | Trigger                                                                     |
-|-----------------------|-----------------------------------------------------------------------------|
-| `VALIDATION_ERROR`    | Malformed issue ID (doesn't match `m-XXXXXXXX`)                           |
-| `REFERENCE_NOT_FOUND` | No issue exists with the given ID                                           |
-| `ALREADY_CLOSED`      | Issue is already in `"closed"` status                                       |
-| `OPEN_CHILDREN`       | Issue has open children and `--force` was not provided                      |
-| `OPEN_BLOCKERS`       | Issue has open blockers and `--force` was not provided                      |
-| `INPUT_ERROR`         | `--cascade` provided without `--force`                                      |
-| `NOT_INITIALIZED`     | `.mem/` directory not found; run `mem init` first                           |
+| Code                  | Trigger                                                |
+| --------------------- | ------------------------------------------------------ |
+| `VALIDATION_ERROR`    | Malformed issue ID (doesn't match `m-XXXXXXXX`)        |
+| `REFERENCE_NOT_FOUND` | No issue exists with the given ID                      |
+| `ALREADY_CLOSED`      | Issue is already in `"closed"` status                  |
+| `OPEN_CHILDREN`       | Issue has open children and `--force` was not provided |
+| `OPEN_BLOCKERS`       | Issue has open blockers and `--force` was not provided |
+| `INPUT_ERROR`         | `--cascade` provided without `--force`                 |
+| `NOT_INITIALIZED`     | `.mem/` directory not found; run `mem init` first      |
 
 #### `mem reopen <id>`
 
@@ -573,9 +582,9 @@ Reopen a closed issue. Sets `status` to `"open"`, removes `closed_at`, and updat
 
 ##### Flags
 
-| Flag          | Description                                                                                       |
-|---------------|---------------------------------------------------------------------------------------------------|
-| `--cascade`   | Reopen descendants that were closed by a previous `mem close --cascade` on this issue.            |
+| Flag        | Description                                                                            |
+| ----------- | -------------------------------------------------------------------------------------- |
+| `--cascade` | Reopen descendants that were closed by a previous `mem close --cascade` on this issue. |
 
 ##### Usage Examples
 
@@ -620,16 +629,17 @@ With `--cascade`:
 
 Error codes applicable to `mem reopen`:
 
-| Code                  | Trigger                                                                     |
-|-----------------------|-----------------------------------------------------------------------------|
-| `VALIDATION_ERROR`    | Malformed issue ID (doesn't match `m-XXXXXXXX`)                           |
-| `REFERENCE_NOT_FOUND` | No issue exists with the given ID                                           |
-| `NOT_CLOSED`          | Issue is not in `"closed"` status                                           |
-| `NOT_INITIALIZED`     | `.mem/` directory not found; run `mem init` first                           |
+| Code                  | Trigger                                           |
+| --------------------- | ------------------------------------------------- |
+| `VALIDATION_ERROR`    | Malformed issue ID (doesn't match `m-XXXXXXXX`)   |
+| `REFERENCE_NOT_FOUND` | No issue exists with the given ID                 |
+| `NOT_CLOSED`          | Issue is not in `"closed"` status                 |
+| `NOT_INITIALIZED`     | `.mem/` directory not found; run `mem init` first |
 
 #### `mem delete <id>`
 
 Hard delete an issue.
+
 - If an issue has children, the operation is rejected and an error is returned.
 - `--force` — Delete the issue and transparently unlink its children (children become root issues).
 - `--force --cascade` — Delete the issue and its entire descendant tree.
@@ -639,10 +649,10 @@ Hard delete an issue.
 
 ##### Flags
 
-| Flag          | Description                                                                                          |
-|---------------|------------------------------------------------------------------------------------------------------|
-| `--force`     | Allow deleting an issue that has children. Without `--cascade`, children are unlinked and become root issues. |
-| `--cascade`   | Delete the issue and its entire descendant tree. Must be combined with `--force`.                    |
+| Flag        | Description                                                                                                   |
+| ----------- | ------------------------------------------------------------------------------------------------------------- |
+| `--force`   | Allow deleting an issue that has children. Without `--cascade`, children are unlinked and become root issues. |
+| `--cascade` | Delete the issue and its entire descendant tree. Must be combined with `--force`.                             |
 
 ##### Usage Examples
 
@@ -703,13 +713,13 @@ With `--force --cascade`:
 
 Error codes applicable to `mem delete`:
 
-| Code                  | Trigger                                                                     |
-|-----------------------|-----------------------------------------------------------------------------|
-| `VALIDATION_ERROR`    | Malformed issue ID (doesn't match `m-XXXXXXXX`)                           |
-| `REFERENCE_NOT_FOUND` | No issue exists with the given ID                                           |
-| `HAS_CHILDREN`        | Issue has children and `--force` was not provided                           |
-| `INPUT_ERROR`         | `--cascade` provided without `--force`                                      |
-| `NOT_INITIALIZED`     | `.mem/` directory not found; run `mem init` first                           |
+| Code                  | Trigger                                           |
+| --------------------- | ------------------------------------------------- |
+| `VALIDATION_ERROR`    | Malformed issue ID (doesn't match `m-XXXXXXXX`)   |
+| `REFERENCE_NOT_FOUND` | No issue exists with the given ID                 |
+| `HAS_CHILDREN`        | Issue has children and `--force` was not provided |
+| `INPUT_ERROR`         | `--cascade` provided without `--force`            |
+| `NOT_INITIALIZED`     | `.mem/` directory not found; run `mem init` first |
 
 ### Field Mutations
 
@@ -748,12 +758,12 @@ Set or rename the title of an issue. Updates `updated_at`.
 
 Error codes applicable to `mem set title`:
 
-| Code                  | Trigger                                                                    |
-|-----------------------|----------------------------------------------------------------------------|
-| `VALIDATION_ERROR`    | Malformed issue ID, or title exceeds 300 characters                        |
-| `REFERENCE_NOT_FOUND` | No issue exists with the given ID                                          |
-| `DUPLICATE_TITLE`     | A sibling issue already exists with the same title                         |
-| `NOT_INITIALIZED`     | `.mem/` directory not found; run `mem init` first                          |
+| Code                  | Trigger                                             |
+| --------------------- | --------------------------------------------------- |
+| `VALIDATION_ERROR`    | Malformed issue ID, or title exceeds 300 characters |
+| `REFERENCE_NOT_FOUND` | No issue exists with the given ID                   |
+| `DUPLICATE_TITLE`     | A sibling issue already exists with the same title  |
+| `NOT_INITIALIZED`     | `.mem/` directory not found; run `mem init` first   |
 
 #### `mem set description <id> <description>`
 
@@ -786,11 +796,11 @@ Set or change the description of an issue. Updates `updated_at`.
 
 Error codes applicable to `mem set description`:
 
-| Code                  | Trigger                                                                    |
-|-----------------------|----------------------------------------------------------------------------|
-| `VALIDATION_ERROR`    | Malformed issue ID, or description exceeds 2500 characters                 |
-| `REFERENCE_NOT_FOUND` | No issue exists with the given ID                                          |
-| `NOT_INITIALIZED`     | `.mem/` directory not found; run `mem init` first                          |
+| Code                  | Trigger                                                    |
+| --------------------- | ---------------------------------------------------------- |
+| `VALIDATION_ERROR`    | Malformed issue ID, or description exceeds 2500 characters |
+| `REFERENCE_NOT_FOUND` | No issue exists with the given ID                          |
+| `NOT_INITIALIZED`     | `.mem/` directory not found; run `mem init` first          |
 
 #### `mem set status <id> <status>`
 
@@ -809,9 +819,9 @@ Does not support `--cascade`. For cascade close or cascade reopen, use the dedic
 
 ##### Flags
 
-| Flag          | Description                                                    |
-|---------------|----------------------------------------------------------------|
-| `--force`     | Allow transitions that have open blockers or open children.    |
+| Flag      | Description                                                 |
+| --------- | ----------------------------------------------------------- |
+| `--force` | Allow transitions that have open blockers or open children. |
 
 ##### Usage Examples
 
@@ -842,14 +852,14 @@ Does not support `--cascade`. For cascade close or cascade reopen, use the dedic
 
 Error codes applicable to `mem set status`:
 
-| Code                  | Trigger                                                                                       |
-|-----------------------|-----------------------------------------------------------------------------------------------|
-| `VALIDATION_ERROR`    | Malformed issue ID, or invalid status value                                                    |
-| `REFERENCE_NOT_FOUND` | No issue exists with the given ID                                                              |
-| `NO_CHANGE`           | Issue already has the given status                                                             |
-| `OPEN_BLOCKERS`       | Transition to `in_progress` or `closed` blocked by open blockers; `--force` not provided       |
-| `OPEN_CHILDREN`       | Transition to `closed` blocked by open children; `--force` not provided                        |
-| `NOT_INITIALIZED`     | `.mem/` directory not found; run `mem init` first                                              |
+| Code                  | Trigger                                                                                  |
+| --------------------- | ---------------------------------------------------------------------------------------- |
+| `VALIDATION_ERROR`    | Malformed issue ID, or invalid status value                                              |
+| `REFERENCE_NOT_FOUND` | No issue exists with the given ID                                                        |
+| `NO_CHANGE`           | Issue already has the given status                                                       |
+| `OPEN_BLOCKERS`       | Transition to `in_progress` or `closed` blocked by open blockers; `--force` not provided |
+| `OPEN_CHILDREN`       | Transition to `closed` blocked by open children; `--force` not provided                  |
+| `NOT_INITIALIZED`     | `.mem/` directory not found; run `mem init` first                                        |
 
 #### `mem set priority <id> <priority>`
 
@@ -882,11 +892,11 @@ Update the priority of an issue. Sets `priority` to the given value and updates 
 
 Error codes applicable to `mem set priority`:
 
-| Code                  | Trigger                                                                    |
-|-----------------------|----------------------------------------------------------------------------|
-| `VALIDATION_ERROR`    | Malformed issue ID, or priority not in range 0–4                           |
-| `REFERENCE_NOT_FOUND` | No issue exists with the given ID                                          |
-| `NOT_INITIALIZED`     | `.mem/` directory not found; run `mem init` first                          |
+| Code                  | Trigger                                           |
+| --------------------- | ------------------------------------------------- |
+| `VALIDATION_ERROR`    | Malformed issue ID, or priority not in range 0–4  |
+| `REFERENCE_NOT_FOUND` | No issue exists with the given ID                 |
+| `NOT_INITIALIZED`     | `.mem/` directory not found; run `mem init` first |
 
 #### `mem move <id> <new-parent-id>`
 
@@ -901,9 +911,9 @@ Move an issue under a different parent. Sets `parent_id` to the new parent's ID 
 
 ##### Flags
 
-| Flag          | Description                                                                                    |
-|---------------|------------------------------------------------------------------------------------------------|
-| `--root`      | Remove the issue's parent, making it a root issue. Mutually exclusive with `<new-parent-id>`.  |
+| Flag     | Description                                                                                   |
+| -------- | --------------------------------------------------------------------------------------------- |
+| `--root` | Remove the issue's parent, making it a root issue. Mutually exclusive with `<new-parent-id>`. |
 
 ##### Usage Examples
 
@@ -933,16 +943,16 @@ Move an issue under a different parent. Sets `parent_id` to the new parent's ID 
 
 Error codes applicable to `mem move`:
 
-| Code                   | Trigger                                                                                        |
-|------------------------|------------------------------------------------------------------------------------------------|
-| `VALIDATION_ERROR`     | Malformed issue ID (either the issue or the new parent)                                        |
-| `REFERENCE_NOT_FOUND`  | The issue or the new parent does not exist                                                      |
-| `NO_CHANGE`            | Issue already has the specified parent, or `--root` used on an issue that is already a root     |
-| `DEPTH_EXCEEDED`       | Moving the issue (and its subtree) would exceed the max hierarchy depth of 3                    |
-| `CYCLE_DETECTED`       | The new parent is a descendant of the issue being moved                                         |
-| `MUTUAL_EXCLUSIVITY`   | The new parent ID appears in the issue's `blocked_by` or `related_to`                           |
-| `INPUT_ERROR`          | `--root` provided together with a `<new-parent-id>`, or neither `--root` nor `<new-parent-id>` provided |
-| `NOT_INITIALIZED`      | `.mem/` directory not found; run `mem init` first                                               |
+| Code                  | Trigger                                                                                                 |
+| --------------------- | ------------------------------------------------------------------------------------------------------- |
+| `VALIDATION_ERROR`    | Malformed issue ID (either the issue or the new parent)                                                 |
+| `REFERENCE_NOT_FOUND` | The issue or the new parent does not exist                                                              |
+| `NO_CHANGE`           | Issue already has the specified parent, or `--root` used on an issue that is already a root             |
+| `DEPTH_EXCEEDED`      | Moving the issue (and its subtree) would exceed the max hierarchy depth of 3                            |
+| `CYCLE_DETECTED`      | The new parent is a descendant of the issue being moved                                                 |
+| `MUTUAL_EXCLUSIVITY`  | The new parent ID appears in the issue's `blocked_by` or `related_to`                                   |
+| `INPUT_ERROR`         | `--root` provided together with a `<new-parent-id>`, or neither `--root` nor `<new-parent-id>` provided |
+| `NOT_INITIALIZED`     | `.mem/` directory not found; run `mem init` first                                                       |
 
 ### Relationship Management
 
@@ -983,15 +993,15 @@ Add a blocking dependency to an issue. Appends `blocker-id` to the issue's `bloc
 
 Error codes applicable to `mem dep add`:
 
-| Code                   | Trigger                                                                          |
-|------------------------|----------------------------------------------------------------------------------|
-| `VALIDATION_ERROR`     | Malformed issue ID (either the issue or the blocker)                             |
-| `REFERENCE_NOT_FOUND`  | The issue or the blocker does not exist                                          |
-| `SELF_REFERENCE`       | The issue and blocker IDs are the same                                           |
-| `ALREADY_BLOCKED_BY`   | The blocker is already in the issue's `blocked_by` array                         |
-| `MUTUAL_EXCLUSIVITY`   | The blocker ID appears in the issue's `parent_id` or `related_to`               |
-| `CYCLE_DETECTED`       | Adding this dependency would create a direct or transitive blocking cycle        |
-| `NOT_INITIALIZED`      | `.mem/` directory not found; run `mem init` first                                |
+| Code                  | Trigger                                                                   |
+| --------------------- | ------------------------------------------------------------------------- |
+| `VALIDATION_ERROR`    | Malformed issue ID (either the issue or the blocker)                      |
+| `REFERENCE_NOT_FOUND` | The issue or the blocker does not exist                                   |
+| `SELF_REFERENCE`      | The issue and blocker IDs are the same                                    |
+| `ALREADY_BLOCKED_BY`  | The blocker is already in the issue's `blocked_by` array                  |
+| `MUTUAL_EXCLUSIVITY`  | The blocker ID appears in the issue's `parent_id` or `related_to`         |
+| `CYCLE_DETECTED`      | Adding this dependency would create a direct or transitive blocking cycle |
+| `NOT_INITIALIZED`     | `.mem/` directory not found; run `mem init` first                         |
 
 #### `mem dep remove <id> <blocker-id>`
 
@@ -1027,12 +1037,12 @@ Remove a blocking dependency from an issue. Removes `blocker-id` from the issue'
 
 Error codes applicable to `mem dep remove`:
 
-| Code                   | Trigger                                                                          |
-|------------------------|----------------------------------------------------------------------------------|
-| `VALIDATION_ERROR`     | Malformed issue ID (either the issue or the blocker)                             |
-| `REFERENCE_NOT_FOUND`  | The issue does not exist                                                         |
-| `NOT_BLOCKED_BY`       | The blocker ID is not present in the issue's `blocked_by` array                  |
-| `NOT_INITIALIZED`      | `.mem/` directory not found; run `mem init` first                                |
+| Code                  | Trigger                                                         |
+| --------------------- | --------------------------------------------------------------- |
+| `VALIDATION_ERROR`    | Malformed issue ID (either the issue or the blocker)            |
+| `REFERENCE_NOT_FOUND` | The issue does not exist                                        |
+| `NOT_BLOCKED_BY`      | The blocker ID is not present in the issue's `blocked_by` array |
+| `NOT_INITIALIZED`     | `.mem/` directory not found; run `mem init` first               |
 
 #### `mem link <id> <related-id>`
 
@@ -1046,9 +1056,9 @@ Add a relation between two issues. Appends `related-id` to the issue's `related_
 
 ##### Flags
 
-| Flag               | Description                                                                        |
-|--------------------|------------------------------------------------------------------------------------|
-| `--bidirectional`  | Add the relation in both directions. Both issues' `related_to` arrays are updated. |
+| Flag              | Description                                                                        |
+| ----------------- | ---------------------------------------------------------------------------------- |
+| `--bidirectional` | Add the relation in both directions. Both issues' `related_to` arrays are updated. |
 
 ##### Usage Examples
 
@@ -1078,14 +1088,14 @@ Add a relation between two issues. Appends `related-id` to the issue's `related_
 
 Error codes applicable to `mem link`:
 
-| Code                   | Trigger                                                                          |
-|------------------------|----------------------------------------------------------------------------------|
-| `VALIDATION_ERROR`     | Malformed issue ID (either the issue or the related issue)                       |
-| `REFERENCE_NOT_FOUND`  | The issue or the related issue does not exist                                    |
-| `SELF_REFERENCE`       | The issue and related issue IDs are the same                                     |
-| `ALREADY_LINKED`       | `related-id` is already in the issue's `related_to` array                        |
-| `MUTUAL_EXCLUSIVITY`   | `related-id` appears in the issue's `parent_id` or `blocked_by` (or, when `--bidirectional`, `<id>` appears in `<related-id>`'s `parent_id` or `blocked_by`) |
-| `NOT_INITIALIZED`      | `.mem/` directory not found; run `mem init` first                                |
+| Code                  | Trigger                                                                                                                                                      |
+| --------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `VALIDATION_ERROR`    | Malformed issue ID (either the issue or the related issue)                                                                                                   |
+| `REFERENCE_NOT_FOUND` | The issue or the related issue does not exist                                                                                                                |
+| `SELF_REFERENCE`      | The issue and related issue IDs are the same                                                                                                                 |
+| `ALREADY_LINKED`      | `related-id` is already in the issue's `related_to` array                                                                                                    |
+| `MUTUAL_EXCLUSIVITY`  | `related-id` appears in the issue's `parent_id` or `blocked_by` (or, when `--bidirectional`, `<id>` appears in `<related-id>`'s `parent_id` or `blocked_by`) |
+| `NOT_INITIALIZED`     | `.mem/` directory not found; run `mem init` first                                                                                                            |
 
 #### `mem unlink <id> <related-id>`
 
@@ -1097,9 +1107,9 @@ Remove a relation between two issues. Removes `related-id` from the issue's `rel
 
 ##### Flags
 
-| Flag               | Description                                                                           |
-|--------------------|---------------------------------------------------------------------------------------|
-| `--bidirectional`  | Remove the relation in both directions. Both issues' `related_to` arrays are updated. |
+| Flag              | Description                                                                           |
+| ----------------- | ------------------------------------------------------------------------------------- |
+| `--bidirectional` | Remove the relation in both directions. Both issues' `related_to` arrays are updated. |
 
 ##### Usage Examples
 
@@ -1129,12 +1139,12 @@ Remove a relation between two issues. Removes `related-id` from the issue's `rel
 
 Error codes applicable to `mem unlink`:
 
-| Code                   | Trigger                                                                          |
-|------------------------|----------------------------------------------------------------------------------|
-| `VALIDATION_ERROR`     | Malformed issue ID (either the issue or the related issue)                       |
-| `REFERENCE_NOT_FOUND`  | The issue does not exist                                                         |
-| `NOT_LINKED`           | `related-id` is not present in the issue's `related_to` array                    |
-| `NOT_INITIALIZED`      | `.mem/` directory not found; run `mem init` first                                |
+| Code                  | Trigger                                                       |
+| --------------------- | ------------------------------------------------------------- |
+| `VALIDATION_ERROR`    | Malformed issue ID (either the issue or the related issue)    |
+| `REFERENCE_NOT_FOUND` | The issue does not exist                                      |
+| `NOT_LINKED`          | `related-id` is not present in the issue's `related_to` array |
+| `NOT_INITIALIZED`     | `.mem/` directory not found; run `mem init` first             |
 
 ### Labels
 
@@ -1178,13 +1188,13 @@ The response includes the generated array item ID for the new label entry, which
 
 Error codes applicable to `mem add label`:
 
-| Code                  | Trigger                                                                    |
-|-----------------------|----------------------------------------------------------------------------|
-| `VALIDATION_ERROR`    | Malformed issue ID, or label is empty or exceeds 50 characters             |
-| `REFERENCE_NOT_FOUND` | No issue exists with the given ID                                          |
-| `DUPLICATE_LABEL`     | The issue already has a label with the same canonicalized value            |
-| `LIMIT_EXCEEDED`      | The issue already has 10 labels                                            |
-| `NOT_INITIALIZED`     | `.mem/` directory not found; run `mem init` first                          |
+| Code                  | Trigger                                                         |
+| --------------------- | --------------------------------------------------------------- |
+| `VALIDATION_ERROR`    | Malformed issue ID, or label is empty or exceeds 50 characters  |
+| `REFERENCE_NOT_FOUND` | No issue exists with the given ID                               |
+| `DUPLICATE_LABEL`     | The issue already has a label with the same canonicalized value |
+| `LIMIT_EXCEEDED`      | The issue already has 10 labels                                 |
+| `NOT_INITIALIZED`     | `.mem/` directory not found; run `mem init` first               |
 
 #### `mem remove label <id> <label-id>`
 
@@ -1217,12 +1227,12 @@ Remove a label from an issue. Removes the entry with the matching array item ID 
 
 Error codes applicable to `mem remove label`:
 
-| Code                  | Trigger                                                                    |
-|-----------------------|----------------------------------------------------------------------------|
-| `VALIDATION_ERROR`    | Malformed issue ID or label ID                                             |
-| `REFERENCE_NOT_FOUND` | No issue exists with the given ID                                          |
-| `ENTRY_NOT_FOUND`     | No label entry with the given ID exists on the issue                       |
-| `NOT_INITIALIZED`     | `.mem/` directory not found; run `mem init` first                          |
+| Code                  | Trigger                                              |
+| --------------------- | ---------------------------------------------------- |
+| `VALIDATION_ERROR`    | Malformed issue ID or label ID                       |
+| `REFERENCE_NOT_FOUND` | No issue exists with the given ID                    |
+| `ENTRY_NOT_FOUND`     | No label entry with the given ID exists on the issue |
+| `NOT_INITIALIZED`     | `.mem/` directory not found; run `mem init` first    |
 
 #### `mem list-labels`
 
@@ -1258,9 +1268,9 @@ When no labels exist across any issues, `data` is an empty array:
 
 Error codes applicable to `mem list-labels`:
 
-| Code                  | Trigger                                                                    |
-|-----------------------|----------------------------------------------------------------------------|
-| `NOT_INITIALIZED`     | `.mem/` directory not found; run `mem init` first                          |
+| Code              | Trigger                                           |
+| ----------------- | ------------------------------------------------- |
+| `NOT_INITIALIZED` | `.mem/` directory not found; run `mem init` first |
 
 ### Acceptance Criteria
 
@@ -1302,12 +1312,12 @@ The response includes the generated array item ID for the new acceptance criteri
 
 Error codes applicable to `mem add ac`:
 
-| Code                  | Trigger                                                                    |
-|-----------------------|----------------------------------------------------------------------------|
-| `VALIDATION_ERROR`    | Malformed issue ID, or text is empty or exceeds 300 characters             |
-| `REFERENCE_NOT_FOUND` | No issue exists with the given ID                                          |
-| `LIMIT_EXCEEDED`      | The issue already has 15 acceptance criteria                               |
-| `NOT_INITIALIZED`     | `.mem/` directory not found; run `mem init` first                          |
+| Code                  | Trigger                                                        |
+| --------------------- | -------------------------------------------------------------- |
+| `VALIDATION_ERROR`    | Malformed issue ID, or text is empty or exceeds 300 characters |
+| `REFERENCE_NOT_FOUND` | No issue exists with the given ID                              |
+| `LIMIT_EXCEEDED`      | The issue already has 15 acceptance criteria                   |
+| `NOT_INITIALIZED`     | `.mem/` directory not found; run `mem init` first              |
 
 #### `mem remove ac <id> <ac-id>`
 
@@ -1340,12 +1350,12 @@ Remove an acceptance criterion from an issue. Removes the entry with the matchin
 
 Error codes applicable to `mem remove ac`:
 
-| Code                  | Trigger                                                                    |
-|-----------------------|----------------------------------------------------------------------------|
-| `VALIDATION_ERROR`    | Malformed issue ID or acceptance criterion ID                              |
-| `REFERENCE_NOT_FOUND` | No issue exists with the given ID                                          |
-| `ENTRY_NOT_FOUND`     | No acceptance criterion with the given ID exists on the issue              |
-| `NOT_INITIALIZED`     | `.mem/` directory not found; run `mem init` first                          |
+| Code                  | Trigger                                                       |
+| --------------------- | ------------------------------------------------------------- |
+| `VALIDATION_ERROR`    | Malformed issue ID or acceptance criterion ID                 |
+| `REFERENCE_NOT_FOUND` | No issue exists with the given ID                             |
+| `ENTRY_NOT_FOUND`     | No acceptance criterion with the given ID exists on the issue |
+| `NOT_INITIALIZED`     | `.mem/` directory not found; run `mem init` first             |
 
 #### `mem update ac <id> <ac-id> <new-text>`
 
@@ -1382,7 +1392,7 @@ Update the text of an existing acceptance criterion. Replaces the value of the e
 Error codes applicable to `mem update ac`:
 
 | Code                  | Trigger                                                                              |
-|-----------------------|--------------------------------------------------------------------------------------|
+| --------------------- | ------------------------------------------------------------------------------------ |
 | `VALIDATION_ERROR`    | Malformed issue ID or acceptance criterion ID, or text is empty or exceeds 300 chars |
 | `REFERENCE_NOT_FOUND` | No issue exists with the given ID                                                    |
 | `ENTRY_NOT_FOUND`     | No acceptance criterion with the given ID exists on the issue                        |
@@ -1429,12 +1439,12 @@ The response includes the generated array item ID for the new note, which can be
 
 Error codes applicable to `mem add note`:
 
-| Code                  | Trigger                                                                    |
-|-----------------------|----------------------------------------------------------------------------|
-| `VALIDATION_ERROR`    | Malformed issue ID, or text is empty or exceeds 500 characters             |
-| `REFERENCE_NOT_FOUND` | No issue exists with the given ID                                          |
-| `LIMIT_EXCEEDED`      | The issue already has 30 notes                                             |
-| `NOT_INITIALIZED`     | `.mem/` directory not found; run `mem init` first                          |
+| Code                  | Trigger                                                        |
+| --------------------- | -------------------------------------------------------------- |
+| `VALIDATION_ERROR`    | Malformed issue ID, or text is empty or exceeds 500 characters |
+| `REFERENCE_NOT_FOUND` | No issue exists with the given ID                              |
+| `LIMIT_EXCEEDED`      | The issue already has 30 notes                                 |
+| `NOT_INITIALIZED`     | `.mem/` directory not found; run `mem init` first              |
 
 #### `mem remove note <id> <note-id>`
 
@@ -1467,12 +1477,12 @@ Remove a note from an issue. Removes the entry with the matching array item ID f
 
 Error codes applicable to `mem remove note`:
 
-| Code                  | Trigger                                                                    |
-|-----------------------|----------------------------------------------------------------------------|
-| `VALIDATION_ERROR`    | Malformed issue ID or note ID                                              |
-| `REFERENCE_NOT_FOUND` | No issue exists with the given ID                                          |
-| `ENTRY_NOT_FOUND`     | No note with the given ID exists on the issue                              |
-| `NOT_INITIALIZED`     | `.mem/` directory not found; run `mem init` first                          |
+| Code                  | Trigger                                           |
+| --------------------- | ------------------------------------------------- |
+| `VALIDATION_ERROR`    | Malformed issue ID or note ID                     |
+| `REFERENCE_NOT_FOUND` | No issue exists with the given ID                 |
+| `ENTRY_NOT_FOUND`     | No note with the given ID exists on the issue     |
+| `NOT_INITIALIZED`     | `.mem/` directory not found; run `mem init` first |
 
 #### `mem update note <id> <note-id> <new-text>`
 
@@ -1508,13 +1518,13 @@ Update the text of an existing note. Replaces the value of the entry with the ma
 
 Error codes applicable to `mem update note`:
 
-| Code                  | Trigger                                                                    |
-|-----------------------|----------------------------------------------------------------------------|
-| `VALIDATION_ERROR`    | Malformed issue ID or note ID, or text is empty or exceeds 500 characters  |
-| `REFERENCE_NOT_FOUND` | No issue exists with the given ID                                          |
-| `ENTRY_NOT_FOUND`     | No note with the given ID exists on the issue                              |
-| `NO_CHANGE`           | The new text is identical to the current text                              |
-| `NOT_INITIALIZED`     | `.mem/` directory not found; run `mem init` first                          |
+| Code                  | Trigger                                                                   |
+| --------------------- | ------------------------------------------------------------------------- |
+| `VALIDATION_ERROR`    | Malformed issue ID or note ID, or text is empty or exceeds 500 characters |
+| `REFERENCE_NOT_FOUND` | No issue exists with the given ID                                         |
+| `ENTRY_NOT_FOUND`     | No note with the given ID exists on the issue                             |
+| `NO_CHANGE`           | The new text is identical to the current text                             |
+| `NOT_INITIALIZED`     | `.mem/` directory not found; run `mem init` first                         |
 
 ### Querying & Analysis
 
@@ -1532,29 +1542,29 @@ An issue is considered **ready** if all of the following are true:
 
 **Sorting:**
 
-| Flag              | Description                                                                 |
-|-------------------|-----------------------------------------------------------------------------|
-| `--sort <field>`  | Sort by field: `created_at`, `updated_at`, `priority`, `status`, `title`    |
-| `--asc`           | Sort ascending                                                              |
-| `--desc`          | Sort descending                                                             |
+| Flag             | Description                                                              |
+| ---------------- | ------------------------------------------------------------------------ |
+| `--sort <field>` | Sort by field: `created_at`, `updated_at`, `priority`, `status`, `title` |
+| `--asc`          | Sort ascending                                                           |
+| `--desc`         | Sort descending                                                          |
 
 Default sort is `priority` ascending (critical first). `--asc` and `--desc` are mutually exclusive; if neither is provided, the direction falls back to the default for the chosen sort field: `priority` defaults ascending (critical first), all others default descending.
 
 **Limiting:**
 
-| Flag           | Description                    |
-|----------------|--------------------------------|
-| `--limit <n>`  | Return at most `n` results     |
+| Flag          | Description                |
+| ------------- | -------------------------- |
+| `--limit <n>` | Return at most `n` results |
 
 No default limit — all ready issues are returned unless `--limit` is specified.
 
 **Output level:**
 
-| Flag          | Fields included                                              |
-|---------------|--------------------------------------------------------------|
-| *(none)*      | `id`, `title`, `description`                                 |
-| `--compact`   | `id`, `title`                                                |
-| `--verbose`   | `id`, `title`, `description`, `notes`, `acceptance_criteria` |
+| Flag        | Fields included                                              |
+| ----------- | ------------------------------------------------------------ |
+| _(none)_    | `id`, `title`, `description`                                 |
+| `--compact` | `id`, `title`                                                |
+| `--verbose` | `id`, `title`, `description`, `notes`, `acceptance_criteria` |
 
 `--compact` and `--verbose` are mutually exclusive.
 
@@ -1607,11 +1617,11 @@ When no issues are ready, `data` is an empty array:
 
 Error codes applicable to `mem ready`:
 
-| Code                  | Trigger                                                                                                |
-|-----------------------|--------------------------------------------------------------------------------------------------------|
-| `VALIDATION_ERROR`    | Invalid flag value (bad sort field, non-positive limit)                                                |
-| `INPUT_ERROR`         | Mutually exclusive flags combined (`--compact` + `--verbose`, `--asc` + `--desc`)                      |
-| `NOT_INITIALIZED`     | `.mem/` directory not found; run `mem init` first                                                      |
+| Code               | Trigger                                                                           |
+| ------------------ | --------------------------------------------------------------------------------- |
+| `VALIDATION_ERROR` | Invalid flag value (bad sort field, non-positive limit)                           |
+| `INPUT_ERROR`      | Mutually exclusive flags combined (`--compact` + `--verbose`, `--asc` + `--desc`) |
+| `NOT_INITIALIZED`  | `.mem/` directory not found; run `mem init` first                                 |
 
 #### `mem blocked`
 
@@ -1628,29 +1638,29 @@ Only directly blocked issues are returned. An issue that is transitively blocked
 
 **Sorting:**
 
-| Flag              | Description                                                                 |
-|-------------------|-----------------------------------------------------------------------------|
-| `--sort <field>`  | Sort by field: `created_at`, `updated_at`, `priority`, `status`, `title`    |
-| `--asc`           | Sort ascending                                                              |
-| `--desc`          | Sort descending                                                             |
+| Flag             | Description                                                              |
+| ---------------- | ------------------------------------------------------------------------ |
+| `--sort <field>` | Sort by field: `created_at`, `updated_at`, `priority`, `status`, `title` |
+| `--asc`          | Sort ascending                                                           |
+| `--desc`         | Sort descending                                                          |
 
 Default sort is `priority` ascending (critical first). `--asc` and `--desc` are mutually exclusive; if neither is provided, the direction falls back to the default for the chosen sort field: `priority` defaults ascending (critical first), all others default descending.
 
 **Limiting:**
 
-| Flag           | Description                    |
-|----------------|--------------------------------|
-| `--limit <n>`  | Return at most `n` results     |
+| Flag          | Description                |
+| ------------- | -------------------------- |
+| `--limit <n>` | Return at most `n` results |
 
 No default limit — all blocked issues are returned unless `--limit` is specified.
 
 **Output level:**
 
-| Flag          | Fields included                                              |
-|---------------|--------------------------------------------------------------|
-| *(none)*      | `id`, `title`, `description`, `blockers`                     |
-| `--compact`   | `id`, `title`, `blockers`                                    |
-| `--verbose`   | `id`, `title`, `description`, `notes`, `acceptance_criteria`, `blockers` |
+| Flag        | Fields included                                                          |
+| ----------- | ------------------------------------------------------------------------ |
+| _(none)_    | `id`, `title`, `description`, `blockers`                                 |
+| `--compact` | `id`, `title`, `blockers`                                                |
+| `--verbose` | `id`, `title`, `description`, `notes`, `acceptance_criteria`, `blockers` |
 
 `--compact` and `--verbose` are mutually exclusive.
 
@@ -1707,11 +1717,11 @@ When no issues are blocked, `data` is an empty array:
 
 Error codes applicable to `mem blocked`:
 
-| Code                  | Trigger                                                                                                |
-|-----------------------|--------------------------------------------------------------------------------------------------------|
-| `VALIDATION_ERROR`    | Invalid flag value (bad sort field, non-positive limit)                                                |
-| `INPUT_ERROR`         | Mutually exclusive flags combined (`--compact` + `--verbose`, `--asc` + `--desc`)                      |
-| `NOT_INITIALIZED`     | `.mem/` directory not found; run `mem init` first                                                      |
+| Code               | Trigger                                                                           |
+| ------------------ | --------------------------------------------------------------------------------- |
+| `VALIDATION_ERROR` | Invalid flag value (bad sort field, non-positive limit)                           |
+| `INPUT_ERROR`      | Mutually exclusive flags combined (`--compact` + `--verbose`, `--asc` + `--desc`) |
+| `NOT_INITIALIZED`  | `.mem/` directory not found; run `mem init` first                                 |
 
 #### `mem stats`
 
@@ -1751,15 +1761,15 @@ No flags. The output shape is fixed.
 }
 ```
 
-| Field           | Description                                                                                      |
-|-----------------|--------------------------------------------------------------------------------------------------|
-| `total`         | Total number of issues                                                                           |
-| `by_status`     | Count per status value. All three keys are always present, even if the count is 0.               |
-| `by_priority`   | Count per priority level (0–4). All five keys are always present, even if the count is 0.        |
-| `blocked`       | Number of open issues with at least one non-closed direct blocker (same criteria as `mem blocked`) |
-| `ready`         | Number of issues that satisfy the readiness criteria (same criteria as `mem ready`)              |
-| `root`          | Number of issues with no `parent_id`                                                             |
-| `leaf`          | Number of issues with no children                                                                |
+| Field         | Description                                                                                        |
+| ------------- | -------------------------------------------------------------------------------------------------- |
+| `total`       | Total number of issues                                                                             |
+| `by_status`   | Count per status value. All three keys are always present, even if the count is 0.                 |
+| `by_priority` | Count per priority level (0–4). All five keys are always present, even if the count is 0.          |
+| `blocked`     | Number of open issues with at least one non-closed direct blocker (same criteria as `mem blocked`) |
+| `ready`       | Number of issues that satisfy the readiness criteria (same criteria as `mem ready`)                |
+| `root`        | Number of issues with no `parent_id`                                                               |
+| `leaf`        | Number of issues with no children                                                                  |
 
 When no issues exist, all counts are 0.
 
@@ -1767,9 +1777,9 @@ When no issues exist, all counts are 0.
 
 Error codes applicable to `mem stats`:
 
-| Code                  | Trigger                                                                    |
-|-----------------------|----------------------------------------------------------------------------|
-| `NOT_INITIALIZED`     | `.mem/` directory not found; run `mem init` first                          |
+| Code              | Trigger                                           |
+| ----------------- | ------------------------------------------------- |
+| `NOT_INITIALIZED` | `.mem/` directory not found; run `mem init` first |
 
 #### `mem search <query>`
 
@@ -1781,45 +1791,45 @@ By default, all text fields are searched: `title`, `description`, `notes` (value
 
 **Field restriction:**
 
-| Flag                    | Description                                                                                          |
-|-------------------------|------------------------------------------------------------------------------------------------------|
-| `--field <field>`       | Restrict search to specific field(s): `title`, `description`, `notes`, `acceptance_criteria`. Repeatable; multiple `--field` flags are ORed (match in any specified field). |
+| Flag              | Description                                                                                                                                                                 |
+| ----------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `--field <field>` | Restrict search to specific field(s): `title`, `description`, `notes`, `acceptance_criteria`. Repeatable; multiple `--field` flags are ORed (match in any specified field). |
 
 **Filtering:**
 
-| Flag                    | Description                                                              |
-|-------------------------|--------------------------------------------------------------------------|
-| `--status <value>`      | Filter by status (`open`, `in_progress`, `closed`)                       |
-| `--priority <value>`    | Filter by priority (`0`–`4`)                                             |
-| `--label <label>`       | Filter to issues carrying this label                                     |
+| Flag                 | Description                                        |
+| -------------------- | -------------------------------------------------- |
+| `--status <value>`   | Filter by status (`open`, `in_progress`, `closed`) |
+| `--priority <value>` | Filter by priority (`0`–`4`)                       |
+| `--label <label>`    | Filter to issues carrying this label               |
 
-Filters are ANDed with the text match — an issue must match the query *and* all specified filters. Repeating the same filter flag (e.g. `--label bug --label ux`) ORs within that flag, consistent with `mem list`.
+Filters are ANDed with the text match — an issue must match the query _and_ all specified filters. Repeating the same filter flag (e.g. `--label bug --label ux`) ORs within that flag, consistent with `mem list`.
 
 **Sorting:**
 
-| Flag              | Description                                                                 |
-|-------------------|-----------------------------------------------------------------------------|
-| `--sort <field>`  | Sort by field: `created_at`, `updated_at`, `priority`, `status`, `title`    |
-| `--asc`           | Sort ascending                                                              |
-| `--desc`          | Sort descending                                                             |
+| Flag             | Description                                                              |
+| ---------------- | ------------------------------------------------------------------------ |
+| `--sort <field>` | Sort by field: `created_at`, `updated_at`, `priority`, `status`, `title` |
+| `--asc`          | Sort ascending                                                           |
+| `--desc`         | Sort descending                                                          |
 
 Default sort is `created_at` descending (newest first). `--asc` and `--desc` are mutually exclusive; if neither is provided, the direction falls back to the default for the chosen sort field: `priority` defaults ascending (critical first), all others default descending.
 
 **Limiting:**
 
-| Flag           | Description                    |
-|----------------|--------------------------------|
-| `--limit <n>`  | Return at most `n` results     |
+| Flag          | Description                |
+| ------------- | -------------------------- |
+| `--limit <n>` | Return at most `n` results |
 
 No default limit — all matching issues are returned unless `--limit` is specified.
 
 **Output level:**
 
-| Flag          | Fields included                                              |
-|---------------|--------------------------------------------------------------|
-| *(none)*      | `id`, `title`, `description`                                 |
-| `--compact`   | `id`, `title`                                                |
-| `--verbose`   | `id`, `title`, `description`, `notes`, `acceptance_criteria` |
+| Flag        | Fields included                                              |
+| ----------- | ------------------------------------------------------------ |
+| _(none)_    | `id`, `title`, `description`                                 |
+| `--compact` | `id`, `title`                                                |
+| `--verbose` | `id`, `title`, `description`, `notes`, `acceptance_criteria` |
 
 `--compact` and `--verbose` are mutually exclusive.
 
@@ -1873,11 +1883,11 @@ When no issues match, `data` is an empty array:
 
 Error codes applicable to `mem search`:
 
-| Code                  | Trigger                                                                                                |
-|-----------------------|--------------------------------------------------------------------------------------------------------|
-| `VALIDATION_ERROR`    | Empty query, invalid `--field` value, invalid filter value (bad status, priority out of range, non-positive limit, bad sort field) |
-| `INPUT_ERROR`         | Mutually exclusive flags combined (`--compact` + `--verbose`, `--asc` + `--desc`)                      |
-| `NOT_INITIALIZED`     | `.mem/` directory not found; run `mem init` first                                                      |
+| Code               | Trigger                                                                                                                            |
+| ------------------ | ---------------------------------------------------------------------------------------------------------------------------------- |
+| `VALIDATION_ERROR` | Empty query, invalid `--field` value, invalid filter value (bad status, priority out of range, non-positive limit, bad sort field) |
+| `INPUT_ERROR`      | Mutually exclusive flags combined (`--compact` + `--verbose`, `--asc` + `--desc`)                                                  |
+| `NOT_INITIALIZED`  | `.mem/` directory not found; run `mem init` first                                                                                  |
 
 #### `mem count`
 
@@ -1887,15 +1897,15 @@ Output the number of issues matching the given filter criteria. Supports the sam
 
 **Filtering:**
 
-| Flag                    | Description                                                              |
-|-------------------------|--------------------------------------------------------------------------|
-| `--status <value>`      | Filter by status (`open`, `in_progress`, `closed`)                       |
-| `--priority <value>`    | Filter by priority (`0`–`4`)                                             |
-| `--label <label>`       | Filter to issues carrying this label                                     |
-| `--root`                | Filter to root issues only (no `parent_id`)                              |
-| `--leaf`                | Filter to leaf issues only (no children, mutually exclusive with --root) |
-| `--blocked`             | Filter to blocked issues (same criteria as `mem blocked`)                |
-| `--ready`               | Filter to ready issues (same criteria as `mem ready`)                    |
+| Flag                 | Description                                                              |
+| -------------------- | ------------------------------------------------------------------------ |
+| `--status <value>`   | Filter by status (`open`, `in_progress`, `closed`)                       |
+| `--priority <value>` | Filter by priority (`0`–`4`)                                             |
+| `--label <label>`    | Filter to issues carrying this label                                     |
+| `--root`             | Filter to root issues only (no `parent_id`)                              |
+| `--leaf`             | Filter to leaf issues only (no children, mutually exclusive with --root) |
+| `--blocked`          | Filter to blocked issues (same criteria as `mem blocked`)                |
+| `--ready`            | Filter to ready issues (same criteria as `mem ready`)                    |
 
 Multiple filters may be combined in a single invocation; they are ANDed together. Repeating the same flag (e.g. `--label bug --label ux`) is allowed where it makes sense and ORs within that flag. `--root` and `--leaf` are mutually exclusive. `--blocked` and `--ready` are mutually exclusive.
 
@@ -1934,11 +1944,11 @@ When no issues match, `count` is 0.
 
 Error codes applicable to `mem count`:
 
-| Code                  | Trigger                                                                                                |
-|-----------------------|--------------------------------------------------------------------------------------------------------|
-| `VALIDATION_ERROR`    | Invalid flag value (bad status, priority out of range)                                                 |
-| `INPUT_ERROR`         | Mutually exclusive flags combined (`--root` + `--leaf`, `--blocked` + `--ready`)                       |
-| `NOT_INITIALIZED`     | `.mem/` directory not found; run `mem init` first                                                      |
+| Code               | Trigger                                                                          |
+| ------------------ | -------------------------------------------------------------------------------- |
+| `VALIDATION_ERROR` | Invalid flag value (bad status, priority out of range)                           |
+| `INPUT_ERROR`      | Mutually exclusive flags combined (`--root` + `--leaf`, `--blocked` + `--ready`) |
+| `NOT_INITIALIZED`  | `.mem/` directory not found; run `mem init` first                                |
 
 #### `mem possible-dupes`
 
@@ -1965,7 +1975,10 @@ The following is a non-exhaustive list of invariants that must be enforced regar
 ## Distribution
 
 - **Language/Runtime:** TypeScript, targeting Node.js.
-- **Bundler:** [tsdown](https://github.com/rolldown/tsdown) to produce a bundled output.
+- **Testing:** [Vitest](https://vitest.dev/)
+- **Linting:** [ESLint](https://eslint.org/)
+- **Formatting:** [Prettier](https://prettier.io/)
+- **CI/CD:** [GitHub Actions](https://docs.github.com/en/actions)
 - **Package:** Distributed as an npm package (e.g., `npm install -g mem-cli` or `npx mem-cli`).
 - **Future consideration:** Switch to Bun for distribution as a single executable binary.
 
@@ -1980,12 +1993,14 @@ The following items have been explicitly identified as needing further design wo
 Should an issue with open blockers be allowed to close? This could lead to inconsistencies where a closed issue appears to depend on still-open blockers.
 
 Options raised:
+
 - Require a `--force` flag to close an issue with open blockers.
 - Allow closing freely, but disallow transitioning from `open` to `in_progress` if blockers are open.
 
 ### `mem doctor` — Validation Suite
 
 Undecided. Candidates discussed:
+
 - Schema validation (every line matches the Issue type).
 - Referential integrity (all referenced IDs exist).
 - Depth check (no parent chain exceeds max depth).

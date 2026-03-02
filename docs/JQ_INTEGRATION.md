@@ -90,7 +90,7 @@ mem query '.[] | select(.labels[]?.value == "bug" and .status == "open") | {id, 
 mem query '[.[] | select(.status == "closed")] | length'
 ```
 
-This could neatly address the "Search Implementation" open question from the design doc. Instead of designing a custom query language, `jq` *is* the query language — already well-documented, widely known, and capable of handling every edge case. A simpler `mem search` command could still exist for basic text search, while `mem query` covers arbitrary structured queries.
+This could neatly address the "Search Implementation" open question from the design doc. Instead of designing a custom query language, `jq` _is_ the query language — already well-documented, widely known, and capable of handling every edge case. A simpler `mem search` command could still exist for basic text search, while `mem query` covers arbitrary structured queries.
 
 ## Integration idea: Validation via `jq`
 
@@ -110,12 +110,12 @@ This could inform how `mem doctor` is partially implemented — shell out to `jq
 
 ## Summary
 
-| Approach | Effort | Value |
-|---|---|---|
-| Pipe `mem` JSON output into `jq` | Zero — just document it | High — covers most ad-hoc query needs |
-| Direct `jq` on `.mem/issues.jsonl` | Zero — inherent to the JSONL choice | Medium — human power-user escape hatch |
-| `--jq` flag on `mem list` / `mem show` | Low | Medium-high — convenience, follows `gh` precedent |
-| `mem query <jq-expr>` subcommand | Medium | High — eliminates need for a custom query language |
-| `mem doctor` using `jq` internally | Low-medium | Medium — simplifies validation implementation |
+| Approach                               | Effort                              | Value                                              |
+| -------------------------------------- | ----------------------------------- | -------------------------------------------------- |
+| Pipe `mem` JSON output into `jq`       | Zero — just document it             | High — covers most ad-hoc query needs              |
+| Direct `jq` on `.mem/issues.jsonl`     | Zero — inherent to the JSONL choice | Medium — human power-user escape hatch             |
+| `--jq` flag on `mem list` / `mem show` | Low                                 | Medium-high — convenience, follows `gh` precedent  |
+| `mem query <jq-expr>` subcommand       | Medium                              | High — eliminates need for a custom query language |
+| `mem doctor` using `jq` internally     | Low-medium                          | Medium — simplifies validation implementation      |
 
 By choosing JSONL and JSON output, `mem` has already made `jq` a first-class companion whether intentionally or not. The question is whether to lean into it explicitly (document it, add `--jq`, add `mem query`) or let it be an emergent capability users discover on their own. Leaning in is likely the right call — it's consistent with the "simple and flat" philosophy and avoids reinventing a query language.
