@@ -156,7 +156,7 @@ Agents interact exclusively through the CLI. They invoke `mem` commands the same
 
 Initializes `.mem/issues.jsonl` and `.mem/config.json`. Also creates `.mem/.gitignore` with entries for operational files used by concurrent mode (see below).
 
-> **Open:** Behavior when `.mem/` already exists is undecided. See [Open Questions](#open-questions).
+**Idempotent merge.** If `.mem/` already exists, `mem init` creates any missing files and leaves existing files untouched. Always exits 0. This makes the command safe to run repeatedly — useful in setup scripts, onboarding docs, and CI pipelines without requiring callers to check whether initialization has already occurred.
 
 ##### `.mem/.gitignore`
 
@@ -1982,13 +1982,6 @@ Should an issue with open blockers be allowed to close? This could lead to incon
 Options raised:
 - Require a `--force` flag to close an issue with open blockers.
 - Allow closing freely, but disallow transitioning from `open` to `in_progress` if blockers are open.
-
-### `mem init` — Behavior When `.mem/` Already Exists
-
-Undecided. Options discussed:
-- No-op with a message (exit 0).
-- Error out (exit non-zero).
-- Idempotent merge — create missing files, leave existing files untouched.
 
 ### `mem doctor` — Validation Suite
 
