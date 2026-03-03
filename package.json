@@ -16,10 +16,10 @@
     "dist"
   ],
   "scripts": {
-    "clean": "rm -rf dist tsconfig.tsbuildinfo",
+    "clean": "rm -rf dist",
     "prebuild": "pnpm run clean",
-    "build": "tsc",
-    "typecheck": "tsc --noEmit",
+    "build": "tsc -p tsconfig.build.json",
+    "typecheck": "tsc",
     "lint": "eslint .",
     "format": "prettier --write ."
   },

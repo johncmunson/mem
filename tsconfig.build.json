@@ -1,0 +1,29 @@
+{
+  // Build-only config: extends the base tsconfig and re-enables emit
+  // so tsc produces .js, .d.ts, and .map files into dist/.
+  // Narrows "include" to src/ — tests, config files, and scripts
+  // are type-checked by the base tsconfig but never compiled.
+  "extends": "./tsconfig.json",
+  "compilerOptions": {
+    "noEmit": false,
+
+    // Compiled output goes to dist/. package.json "exports" and "bin"
+    // point here, and "files": ["dist"] ensures only compiled output
+    // is published to npm.
+    "outDir": "dist",
+
+    // Ensures the compiled output mirrors the src/ directory structure
+    // without an extra src/ nesting level (i.e. dist/index.js, not
+    // dist/src/index.js).
+    "rootDir": "src",
+
+    // Emits .js.map files alongside the compiled JS so stack traces
+    // and debuggers can map back to the original TypeScript source.
+    "sourceMap": true,
+
+    // Emits .d.ts files so downstream consumers get full type
+    // information and editor autocomplete for any programmatic API.
+    "declaration": true
+  },
+  "include": ["src"]
+}
