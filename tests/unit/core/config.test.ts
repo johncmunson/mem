@@ -60,6 +60,13 @@ describe("loadConfig", () => {
     await expectMemError(loadConfig(testDir), "NOT_INITIALIZED")
   })
 
+  it("throws VALIDATION_ERROR when config contains invalid JSON", async () => {
+    const memDir = join(testDir, ".mem")
+    await mkdir(memDir, { recursive: true })
+    await writeFile(join(memDir, "config.json"), "not valid json {{{")
+    await expectMemError(loadConfig(testDir), "VALIDATION_ERROR")
+  })
+
   it("throws VALIDATION_ERROR when fewer than 2 statuses", async () => {
     await writeConfig(testDir, {
       default_status: "todo",

@@ -107,6 +107,17 @@ describe("sortIssues", () => {
     expect(sorted.map((i) => i.id)).toEqual(["is-c", "is-b", "is-a"])
   })
 
+  it("sorts by updated_at ascending with undefined sorted first", () => {
+    const issues = [
+      makeIssue({ id: "is-1", updated_at: "2026-03-01T00:00:00Z" }),
+      makeIssue({ id: "is-2", updated_at: undefined }),
+      makeIssue({ id: "is-3", updated_at: "2026-02-01T00:00:00Z" }),
+    ]
+
+    const sorted = sortIssues(issues, "updated_at", "asc", config)
+    expect(sorted.map((i) => i.id)).toEqual(["is-2", "is-3", "is-1"])
+  })
+
   it("does not mutate the original array", () => {
     const issues = [
       makeIssue({ id: "is-2", priority: 2 }),
