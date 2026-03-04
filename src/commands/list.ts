@@ -247,7 +247,116 @@ function filterEpicListItems(
   return filtered
 }
 
+// --- Label list ---
+
+function collectLabelCounts(
+  entities: (Issue | Epic)[],
+  config: Config,
+): { label: string; count: number }[] {
+  const counts = new Map<string, number>()
+
+  // If labels are configured, seed all with 0
+  if (config.labels) {
+    for (const label of config.labels) {
+      counts.set(label, 0)
+    }
+  }
+
+  for (const entity of entities) {
+    if (!entity.labels) continue
+    for (const l of entity.labels) {
+      if (config.labels && !config.labels.includes(l.value)) continue
+      counts.set(l.value, (counts.get(l.value) ?? 0) + 1)
+    }
+  }
+
+  return [...counts.entries()]
+    .map(([label, count]) => ({ label, count }))
+    .sort((a, b) => a.label.localeCompare(b.label))
+}
+
 // --- Command handlers ---
+
+function parseLabelsListFlags(args: string[]) {
+  let open = false
+  let closed = false
+
+  for (const key of args) {
+    switch (key) {
+      case "--open":
+        open = true
+        break
+      case "--closed":
+        closed = true
+        break
+    }
+  }
+
+  return { open, closed }
+}
+
+function getTerminalStatuses(config: Config): Set<string> {
+  const terminal = new Set(
+    config.statuses.filter((s) => s.terminal).map((s) => s.name),
+  )
+  if (terminal.size === 0 && config.statuses.length > 0) {
+    const last = config.statuses[config.statuses.length - 1]
+    if (last) terminal.add(last.name)
+  }
+  return terminal
+}
+
+function filterEntitiesForLabels(
+  issues: Issue[],
+  epics: Epic[],
+  flags: ReturnType<typeof parseLabelsListFlags>,
+  config: Config,
+): (Issue | Epic)[] {
+  if (!flags.open && !flags.closed) {
+    return [...issues, ...epics]
+  }
+
+  const terminal = getTerminalStatuses(config)
+  const result: (Issue | Epic)[] = []
+
+  if (flags.open) {
+    result.push(...issues.filter((i) => !terminal.has(i.status)))
+    // Open epics: have non-terminal children or are empty
+    for (const epic of epics) {
+      const children = issues.filter((i) => i.epic_id === epic.id)
+      if (children.length === 0 || children.some((i) => !terminal.has(i.status))) {
+        result.push(epic)
+      }
+    }
+  }
+
+  if (flags.closed) {
+    result.push(...issues.filter((i) => terminal.has(i.status)))
+    // Closed epics: have children and all are terminal
+    for (const epic of epics) {
+      const children = issues.filter((i) => i.epic_id === epic.id)
+      if (children.length > 0 && children.every((i) => terminal.has(i.status))) {
+        result.push(epic)
+      }
+    }
+  }
+
+  return result
+}
+
+async function listLabels(cwd: string, config: Config, args: string[]): Promise<void> {
+  const flags = parseLabelsListFlags(args)
+
+  if (flags.open && flags.closed) {
+    throw new MemError("INPUT_ERROR", "--open and --closed are mutually exclusive")
+  }
+
+  const entities = await loadAll(cwd)
+  const issues = findByType<Issue>(entities, "issue")
+  const epics = findByType<Epic>(entities, "epic")
+  const filtered = filterEntitiesForLabels(issues, epics, flags, config)
+  data(collectLabelCounts(filtered, config))
+}
 
 async function listEpics(cwd: string, config: Config, args: string[]): Promise<void> {
   const flags = parseEpicListFlags(args)
@@ -322,6 +431,9 @@ export async function list(
         break
       case "epics":
         await listEpics(cwd, config, args)
+        break
+      case "labels":
+        await listLabels(cwd, config, args)
         break
       default:
         error("UNKNOWN_COMMAND", `Unknown list target: ${subcommand ?? ""}`)

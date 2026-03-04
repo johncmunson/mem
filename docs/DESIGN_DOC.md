@@ -79,9 +79,6 @@ A structured, persistent memory system for task management that lives alongside 
   - [Tabled](#tabled)
     - [`mem ready`](#mem-ready)
     - [`mem blocked`](#mem-blocked)
-- [Invariants](#invariants)
-- [Distribution](#distribution)
-- [What V2 Eliminates](#what-v2-eliminates)
 
 ---
 

@@ -1,3 +1,7 @@
+Below is the directory structure as envisioned when [DESIGN_DOC.md](./DESIGN_DOC.md) was first authored.
+
+The actual directory structure may drift slightly from this as we are building out features.
+
 ```
 mem/
 ├── src/
