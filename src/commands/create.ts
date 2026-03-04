@@ -1,3 +1,4 @@
+import { z } from "zod"
 import { loadConfig } from "../core/config.js"
 import { MemError } from "../errors.js"
 import { data, error } from "../output.js"
@@ -12,7 +13,24 @@ import {
 } from "../schema/validate.js"
 import { loadAll, findByType, append } from "../store/store.js"
 
-const EPIC_ALLOWED_FIELDS = new Set(["title", "description"])
+const EpicJsonInputSchema = z
+  .object({
+    title: z.string(),
+    description: z.string().optional(),
+  })
+  .strict()
+
+const IssueJsonInputSchema = z
+  .object({
+    title: z.string(),
+    description: z.string().optional(),
+    priority: z.number().optional(),
+    status: z.string().optional(),
+    epic_id: z.string().optional(),
+  })
+  .strict()
+
+type IssueInput = z.infer<typeof IssueJsonInputSchema>
 
 function parseFlags(args: string[]): Map<string, string> {
   const flags = new Map<string, string>()
@@ -29,12 +47,20 @@ function parseFlags(args: string[]): Map<string, string> {
   return flags
 }
 
+function mapJsonFieldError(issue: z.core.$ZodIssue, fieldMessages: Record<string, string>): string {
+  const field = issue.path[0]
+  if (typeof field === "string") {
+    const mapped = fieldMessages[field]
+    if (mapped) return mapped
+  }
+  return issue.message
+}
+
 function parseEpicInput(args: string[]): { title: string; description?: string } {
   const flags = parseFlags(args)
   const jsonStr = flags.get("json")
 
   if (jsonStr !== undefined) {
-    // Mutual exclusivity: --json cannot be combined with other flags
     if (flags.size > 1) {
       throw new MemError("INPUT_ERROR", "--json cannot be combined with other flags")
     }
@@ -50,27 +76,27 @@ function parseEpicInput(args: string[]): { title: string; description?: string }
       throw new MemError("INPUT_ERROR", "JSON must be an object")
     }
 
-    const obj = parsed as Record<string, unknown>
-
-    // Reject unknown fields
-    for (const key of Object.keys(obj)) {
-      if (!EPIC_ALLOWED_FIELDS.has(key)) {
-        throw new MemError("INPUT_ERROR", `Unknown field in JSON: ${key}`)
+    const result = EpicJsonInputSchema.safeParse(parsed)
+    if (!result.success) {
+      const issue = result.error.issues[0]
+      if (issue?.code === "unrecognized_keys") {
+        throw new MemError(
+          "INPUT_ERROR",
+          `Unknown field in JSON: ${issue.keys[0] ?? "unknown"}`,
+        )
       }
+      throw new MemError(
+        "VALIDATION_ERROR",
+        issue
+          ? mapJsonFieldError(issue, {
+              title: "Title is required and must be a string",
+              description: "Description must be a string",
+            })
+          : "Invalid input",
+      )
     }
 
-    if (typeof obj.title !== "string") {
-      throw new MemError("VALIDATION_ERROR", "Title is required and must be a string")
-    }
-
-    const result: { title: string; description?: string } = { title: obj.title }
-    if (obj.description !== undefined) {
-      if (typeof obj.description !== "string") {
-        throw new MemError("VALIDATION_ERROR", "Description must be a string")
-      }
-      result.description = obj.description
-    }
-    return result
+    return result.data
   }
 
   const title = flags.get("title")
@@ -120,22 +146,6 @@ async function createEpic(
   data({ id })
 }
 
-interface IssueInput {
-  title: string
-  description?: string
-  priority?: number
-  status?: string
-  epic_id?: string
-}
-
-const ISSUE_ALLOWED_FIELDS = new Set([
-  "title",
-  "description",
-  "priority",
-  "status",
-  "epic_id",
-])
-
 function parseIssueInput(args: string[]): IssueInput {
   const flags = parseFlags(args)
   const jsonStr = flags.get("json")
@@ -156,46 +166,30 @@ function parseIssueInput(args: string[]): IssueInput {
       throw new MemError("INPUT_ERROR", "JSON must be an object")
     }
 
-    const obj = parsed as Record<string, unknown>
-
-    for (const key of Object.keys(obj)) {
-      if (!ISSUE_ALLOWED_FIELDS.has(key)) {
-        throw new MemError("INPUT_ERROR", `Unknown field in JSON: ${key}`)
+    const result = IssueJsonInputSchema.safeParse(parsed)
+    if (!result.success) {
+      const issue = result.error.issues[0]
+      if (issue?.code === "unrecognized_keys") {
+        throw new MemError(
+          "INPUT_ERROR",
+          `Unknown field in JSON: ${issue.keys[0] ?? "unknown"}`,
+        )
       }
-    }
-
-    if (typeof obj.title !== "string") {
-      throw new MemError("VALIDATION_ERROR", "Title is required and must be a string")
-    }
-
-    const result: IssueInput = { title: obj.title }
-
-    if (obj.description !== undefined) {
-      if (typeof obj.description !== "string") {
-        throw new MemError("VALIDATION_ERROR", "Description must be a string")
-      }
-      result.description = obj.description
-    }
-    if (obj.priority !== undefined) {
-      if (typeof obj.priority !== "number") {
-        throw new MemError("VALIDATION_ERROR", "Priority must be a number")
-      }
-      result.priority = obj.priority
-    }
-    if (obj.status !== undefined) {
-      if (typeof obj.status !== "string") {
-        throw new MemError("VALIDATION_ERROR", "Status must be a string")
-      }
-      result.status = obj.status
-    }
-    if (obj.epic_id !== undefined) {
-      if (typeof obj.epic_id !== "string") {
-        throw new MemError("VALIDATION_ERROR", "epic_id must be a string")
-      }
-      result.epic_id = obj.epic_id
+      throw new MemError(
+        "VALIDATION_ERROR",
+        issue
+          ? mapJsonFieldError(issue, {
+              title: "Title is required and must be a string",
+              description: "Description must be a string",
+              priority: "Priority must be a number",
+              status: "Status must be a string",
+              epic_id: "epic_id must be a string",
+            })
+          : "Invalid input",
+      )
     }
 
-    return result
+    return result.data
   }
 
   const title = flags.get("title")
