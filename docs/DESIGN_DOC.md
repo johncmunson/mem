@@ -1,4 +1,4 @@
-# mem — Design Document
+# mem — Design Document (V2)
 
 A structured, persistent memory system for task management that lives alongside the codebase. Designed for AI coding agents, auditable by humans.
 
@@ -10,23 +10,78 @@ A structured, persistent memory system for task management that lives alongside 
 
 - [Philosophy](#philosophy)
 - [Storage](#storage)
+- [Configuration](#configuration)
+  - [Statuses](#statuses)
+  - [Default Status](#default-status)
+  - [Blocker Enforcement](#blocker-enforcement)
+  - [Allowed Labels](#allowed-labels)
+  - [Config Validation](#config-validation)
 - [Schema](#schema)
+  - [Epics](#epics)
+  - [Issues](#issues)
+  - [Epic–Issue Relationship](#epicissue-relationship)
+  - [Derived Epic Progress](#derived-epic-progress)
 - [ID Format](#id-format)
-- [Issue Hierarchy](#issue-hierarchy)
 - [Relationships](#relationships)
+  - [Blockers (`blocked_by`)](#blockers-blocked_by)
+  - [One-Way Relations (`related_to`)](#one-way-relations-related_to)
+  - [Bidirectional Links](#bidirectional-links)
 - [CLI](#cli)
 - [Commands](#commands)
   - [System Commands](#system-commands)
-  - [Issue Lifecycle](#issue-lifecycle)
+    - [`mem init`](#mem-init)
+    - [`mem prime`](#mem-prime)
+    - [`mem doctor`](#mem-doctor)
+  - [Creating Entities](#creating-entities)
+    - [`mem create issue`](#mem-create-issue)
+    - [`mem create epic`](#mem-create-epic)
+  - [Listing Entities](#listing-entities)
+    - [`mem list issues`](#mem-list-issues)
+    - [`mem list epics`](#mem-list-epics)
+    - [`mem list labels`](#mem-list-labels)
+  - [Showing Entities](#showing-entities)
+    - [`mem show issue`](#mem-show-issue)
+    - [`mem show epic`](#mem-show-epic)
+  - [Deleting Entities](#deleting-entities)
+    - [`mem delete issue`](#mem-delete-issue)
+    - [`mem delete epic`](#mem-delete-epic)
   - [Field Mutations](#field-mutations)
-  - [Relationship Management](#relationship-management)
+    - [`mem set title`](#mem-set-title)
+    - [`mem set description`](#mem-set-description)
+    - [`mem set status`](#mem-set-status)
+    - [`mem set priority`](#mem-set-priority)
+    - [`mem move`](#mem-move)
+  - [Blockers](#blockers)
+    - [`mem add blocker`](#mem-add-blocker)
+    - [`mem remove blocker`](#mem-remove-blocker)
+  - [Relations](#relations)
+    - [`mem add relation`](#mem-add-relation)
+    - [`mem remove relation`](#mem-remove-relation)
+  - [Links](#links)
+    - [`mem link`](#mem-link)
+    - [`mem unlink`](#mem-unlink)
   - [Labels](#labels)
+    - [`mem add label`](#mem-add-label)
+    - [`mem remove label`](#mem-remove-label)
   - [Acceptance Criteria](#acceptance-criteria)
+    - [`mem add ac`](#mem-add-ac)
+    - [`mem remove ac`](#mem-remove-ac)
+    - [`mem update ac`](#mem-update-ac)
   - [Notes](#notes)
+    - [`mem add note`](#mem-add-note)
+    - [`mem remove note`](#mem-remove-note)
+    - [`mem update note`](#mem-update-note)
   - [Querying & Analysis](#querying--analysis)
+    - [`mem stats`](#mem-stats)
+    - [`mem search`](#mem-search)
+    - [`mem count`](#mem-count)
+    - [`mem possible-dupes`](#mem-possible-dupes)
+  - [Tabled](#tabled)
+    - [`mem ready`](#mem-ready)
+    - [`mem blocked`](#mem-blocked)
 - [Invariants](#invariants)
 - [Distribution](#distribution)
-- [Open Questions](#open-questions)
+- [What V2 Eliminates](#what-v2-eliminates)
 
 ---
 
@@ -34,8 +89,11 @@ A structured, persistent memory system for task management that lives alongside 
 
 - **Agent-primary, human-auditable.** Agents do the heavy lifting — creating, updating, and querying issues via the CLI. Humans can inspect, override, and audit at any time.
 - **Agents interact via CLI only.** No direct file manipulation; all reads and writes go through `mem` commands.
-- **Simple and flat.** No explicit concepts like "epics," "projects," or "milestones." Hierarchy emerges naturally from parent-child relationships if the agent or user wants it.
+- **Two primitives: epics and issues.** Epics are lightweight containers for grouping related issues and holding high-level context. Issues are the units of work. There is no deeper nesting — the model is deliberately flat.
+- **Configurable over conventional.** Status workflows, blocker enforcement rules, and defaults are defined in `config.json` rather than hardcoded. The system adapts to the project's process, not the other way around.
 - **Git is the audit log.** The on-disk file represents current truth. History, accountability, and recoverability are provided by git.
+
+---
 
 ## Storage
 
@@ -43,26 +101,26 @@ A structured, persistent memory system for task management that lives alongside 
 
 A single [JSONL](https://jsonlines.org/) file: `.mem/issues.jsonl`
 
-One issue per line. Each line is a complete, self-contained JSON object representing the current state of an issue.
+One entity per line. Each line is a complete, self-contained JSON object representing the current state of an epic or issue. A `type` discriminator field (`"epic"` or `"issue"`) distinguishes the two entity types within the same file.
 
 ### Why JSONL
 
 - **Lightweight and portable.** A single text file with no runtime dependencies.
-- **Merge-conflict friendly.** Git's line-based merge handles JSONL naturally. Append-only operations (new issues) almost never conflict. Edits to different issues (different lines) merge cleanly.
+- **Merge-conflict friendly.** Git's line-based merge handles JSONL naturally. Append-only operations (new entities) almost never conflict. Edits to different entities (different lines) merge cleanly.
 - **Loved by both agents and humans.** JSON is a universal data format that is easy to read and write for both humans and machines.
 - **SQLite was considered and rejected.** SQLite has real advantages (indexing, querying, ACID), but these don't matter at the scale of a project issue tracker for small to medium-sized projects. The dealbreaker: SQLite is a binary format, so git treats the entire file as opaque. Two branches that each add an issue produce an unresolvable conflict without custom tooling.
 
 ### Mutation Strategy
 
-- **In-place updates.** When an issue is mutated, its line in the JSONL file is replaced.
+- **In-place updates.** When an entity is mutated, its line in the JSONL file is replaced.
   - Persisted state equals view state — no event replay needed.
   - Simpler to implement
   - Reading is trivial, no parsing required
   - Diffs are easier to read and resolve
   - No replay/compaction machinery necessary
-- **Hard deletes allowed.** Removing a line from the file permanently deletes the issue.
-  - Git history preserves the deleted issue if recovery is needed
-  - Provides a mechanism for taming context explosion when issues are made in error or are truly no longer relevant
+- **Hard deletes allowed.** Removing a line from the file permanently deletes the entity.
+  - Git history preserves the deleted entity if recovery is needed
+  - Provides a mechanism for taming context explosion when entities are made in error or are truly no longer relevant
   - Obviates the need for a "soft delete" state
 
 ### Location
@@ -75,76 +133,290 @@ The `.mem/` directory lives at the project root as a dotfile, committed to git.
 └── config.json
 ```
 
+---
+
+## Configuration
+
+`.mem/config.json` controls the status workflow, blocker enforcement, and allowed labels. It is created by `mem init` and read at the start of every command that touches the database.
+
+### Full Shape
+
+```json
+{
+  "default_status": "backlog",
+  "statuses": [
+    { "name": "backlog" },
+    { "name": "on_deck" },
+    { "name": "in_progress" },
+    { "name": "review" },
+    { "name": "closed", "terminal": true },
+    { "name": "wont_fix", "terminal": true }
+  ],
+  "enforce_blockers": ["in_progress", "review", "closed"],
+  "labels": ["bug", "feature", "security", "backend", "frontend"]
+}
+```
+
+### Statuses
+
+The `statuses` array defines the complete set of valid issue statuses. Each entry has a required `name` and an optional `terminal` flag.
+
+**Array ordering.** Position in the array defines the canonical sort order for status-based sorting in commands like `mem list issues`. The first status in the array sorts highest; the last sorts lowest.
+
+**Terminal statuses.** Statuses marked `terminal: true` indicate "done." This metadata drives two derived behaviors:
+
+1. **Blocker resolution.** A blocking issue is considered resolved when it reaches a terminal status.
+2. **Epic completeness.** An epic's derived `all_terminal` flag is `true` when every child issue is in a terminal status.
+
+**Inference rule.** If no status in the array is explicitly marked `terminal`, the last status is inferred as terminal. This means a bare list like `["todo", "doing", "done"]` works out of the box — `"done"` is implicitly terminal.
+
+### Default Status
+
+`default_status` specifies which status new issues are created with. Must reference a `name` present in the `statuses` array.
+
+### Blocker Enforcement
+
+`enforce_blockers` is an optional top-level field containing an array of status names. It controls whether blockers are advisory or enforced.
+
+- **Absent or empty array:** Blockers are advisory only. They are recorded and visible but never prevent status transitions.
+- **Non-empty array:** Strict enforcement is enabled. An issue cannot transition _into_ any of the listed statuses while it has unresolved blockers (i.e., blocking issues that have not yet reached a terminal status).
+
+Key rules:
+
+- Enforcement is a **gate on transitions**, not a continuous invariant. If an issue is already in a guarded status and a new blocker is added afterward, the issue stays where it is. The blocker is recorded and visible, but the system does not retroactively force the issue backward.
+- When strict enforcement is enabled, there is **no `--force` override**. The enforcement is absolute.
+- If a user enables `enforce_blockers` and existing issues are already in violation (e.g., an issue is `in_progress` with unresolved blockers), `mem doctor` detects and reports the violations. The enforcement applies to future transitions only — existing violations are grandfathered until the next relevant mutation.
+
+### Allowed Labels
+
+`labels` is an optional top-level field containing an array of strings. When present, it defines the complete set of labels that may be applied to issues and epics.
+
+- **Absent or omitted:** Labels are unrestricted. Any string (subject to per-label length constraints) may be used.
+- **Present (even if empty):** Only labels in the configured list may be added. Any `mem add label` command whose value is not in the list is rejected with `LABEL_NOT_ALLOWED`.
+
+**Impact on filters and label-aware commands.** When `labels` is configured, commands that accept a `--label` filter (`mem list issues`, `mem list epics`, `mem search`, `mem count`) validate the provided value against the configured list and reject unrecognized labels with `LABEL_NOT_ALLOWED`. This prevents queries against labels that cannot exist.
+
+**Impact on `mem list labels`.** When `labels` is configured, `mem list labels` reports on the configured set: every allowed label is included in the output with its usage count (including `0` for labels not yet applied to any entity). Labels present in the data but absent from the configured list are excluded from the output — `mem doctor` is the mechanism for surfacing those.
+
+**Stale labels after config changes.** If the `labels` list is narrowed (labels removed), entities that already carry a now-disallowed label are not retroactively mutated. The existing labels remain in the data. `mem doctor` detects and reports these violations. The labels can then be manually removed via `mem remove label`.
+
+### Config Validation
+
+The following rules are enforced whenever config is loaded:
+
+- Minimum two statuses required. A single-status config is invalid.
+- Status names must be unique within the `statuses` array.
+- `default_status` must reference a `name` present in the `statuses` array.
+- Every entry in `enforce_blockers` must reference a `name` present in the `statuses` array. An unrecognized name is a config validation error.
+- `default_status` must not reference a `terminal` status.
+- If `labels` is present, it must be an array of strings. Each entry must be lowercase, contain no spaces, and be at most 50 characters. Entries must be unique — duplicate label names are a config validation error.
+
+---
+
 ## Schema
 
 ```ts
-type ArrayItem<T> = { id: string; value: T };
-
-type Issue = {
-  id: string; // Hash ID, fixed 8-char hex with prefix, e.g. "m-a1b2c3d4"
-  title: string; // Required, max 300 chars
-  description?: string; // Optional, max 2500 chars
-  status: 'open' | 'in_progress' | 'closed';
-  priority: number; // 0-4 (0=critical, 4=low)
-  acceptance_criteria?: ArrayItem<string>[]; // Max 15 entries, max 300 chars each
-  labels?: ArrayItem<string>[]; // Max 10 entries, deduped and sorted canonically on write
-  notes?: ArrayItem<string>[]; // Max 30 entries, max 500 chars each
-  parent_id?: string; // Optional, ID of parent issue
-  blocked_by?: string[]; // IDs of blocking issues
-  related_to?: string[]; // IDs for loose one-way or bidirectional relationships
-  created_at: string; // RFC 3339 timestamp
-  updated_at?: string; // RFC 3339; absent at creation, required after first mutation
-  closed_at?: string; // RFC 3339; present only when status === "closed"
-};
+type ArrayItem = { id: string; value: string }
 ```
+
+### Epics
+
+```ts
+type Epic = {
+  type: "epic"
+  id: string // ep-XXXXXXXX
+  title: string
+  description?: string
+  labels?: ArrayItem[]
+  notes?: ArrayItem[]
+  created_at: string // RFC 3339
+  updated_at?: string // RFC 3339; absent at creation, required after first mutation
+}
+```
+
+Epics are lightweight containers for grouping related issues and holding high-level context. They are **not** units of work. Epics have no `status`, no `priority`, no `blocked_by`, no `related_to`, no `acceptance_criteria`, and no `closed_at`.
+
+### Issues
+
+```ts
+type Issue = {
+  type: "issue"
+  id: string // is-XXXXXXXX
+  title: string // max 300 chars
+  description?: string // max 2500 chars
+  status: string // must be a name from the configured statuses
+  priority: number // 0–4 (0 = critical, 4 = low)
+  epic_id?: string // optional reference to parent epic (ep-XXXXXXXX)
+  acceptance_criteria?: ArrayItem[] // max 15 entries, max 300 chars each
+  labels?: ArrayItem[] // max 10 entries, deduped and sorted canonically
+  notes?: ArrayItem[] // max 30 entries, max 500 chars each
+  blocked_by?: string[] // IDs of blocking issues
+  related_to?: string[] // IDs for one-way or bidirectional issue references
+  created_at: string // RFC 3339
+  updated_at?: string // RFC 3339; absent at creation, required after first mutation
+  closed_at?: string // RFC 3339; set on transition to terminal status, removed on transition out
+}
+```
+
+### Epic–Issue Relationship
+
+Issues may optionally belong to an epic via `epic_id`. The relationship is flat:
+
+- There is no nesting of epics within epics.
+- There is no nesting of issues within issues.
+- An issue belongs to at most one epic.
+
+`mem move <issue-id> <epic-id>` assigns an issue to an epic. `mem move <issue-id> --unset` removes the assignment, making the issue standalone. These are the only mutations for `epic_id`.
+
+### Derived Epic Progress
+
+Epic progress is never stored. It is computed on the fly and surfaced as an `issue_summary` whenever an epic is shown or listed.
+
+```ts
+type IssueSummary = {
+  total: number
+  by_status: Record<string, number>
+  all_terminal: boolean
+}
+```
+
+| Field          | Description                                                                                             |
+| -------------- | ------------------------------------------------------------------------------------------------------- |
+| `total`        | Count of issues belonging to the epic.                                                                  |
+| `by_status`    | Breakdown of issue counts keyed by status name. Only statuses with count > 0 are included.              |
+| `all_terminal` | `true` when every issue in the epic is in a terminal status. Vacuously `true` for epics with no issues. |
+
+---
 
 ## ID Format
 
-Issue IDs use the format `m-XXXXXXXX` where `XXXXXXXX` is 8 hex characters derived from a UUID or content hash.
+Every entity and sub-entity has a prefixed ID that makes it instantly recognizable and distinguishes entity types at a glance:
 
-- The `m-` prefix makes IDs instantly recognizable when they appear in commit messages, branch names, or code comments. Without it, a bare `a1b2c3d4` is ambiguous — it could be a git SHA, a hex constant, or anything else.
-- The prefix provides a namespace if the system ever coexists with other ID schemes.
+| Type                | Prefix |
+| ------------------- | ------ |
+| Epics               | `ep-`  |
+| Issues              | `is-`  |
+| Labels              | `lb-`  |
+| Acceptance criteria | `ac-`  |
+| Notes               | `nt-`  |
 
-Array item IDs use a shorter format with a type-specific prefix and 4 hex characters:
+The hash segment after the prefix uses adaptive length and base-36 encoding. See [ID_GENERATION.md](./ID_GENERATION.md) for the full generation algorithm, adaptive length rules, uniqueness guarantees, and retry policy.
 
-| Type                | Format    | Example   |
-| ------------------- | --------- | --------- |
-| Labels              | `lb-XXXX` | `lb-5e6f` |
-| Acceptance criteria | `ac-XXXX` | `ac-1a2b` |
-| Notes               | `nt-XXXX` | `nt-9c0d` |
-
-## Issue Hierarchy
-
-Issues support a single optional `parent_id`, which allows a tree hierarchy to emerge naturally. This supports concepts like "epics" without explicitly modeling them.
-
-- **Maximum depth: 3.** Hardcoded for now; could be made configurable in the future.
-- A "root" issue has no `parent_id`. A child issue references exactly one parent.
+---
 
 ## Relationships
 
-Three kinds of relationships exist between issues:
+Three kinds of inter-issue relationships exist. All three are between issues only — epics do not participate in the relationship graph.
 
-| Field        | Semantics                                                          |
-| ------------ | ------------------------------------------------------------------ |
-| `parent_id`  | Structural hierarchy (parent-child)                                |
-| `blocked_by` | Dependency — this issue cannot proceed until blockers are resolved |
-| `related_to` | Loose, informational — one-way or bidirectional                    |
+| Field        | Semantics                                                          | Managed by                                 |
+| ------------ | ------------------------------------------------------------------ | ------------------------------------------ |
+| `blocked_by` | Dependency — this issue cannot proceed until blockers are resolved | `mem add blocker` / `mem remove blocker`   |
+| `related_to` | Loose, informational one-way reference                             | `mem add relation` / `mem remove relation` |
+| `related_to` | Bidirectional reference (both issues reference each other)         | `mem link` / `mem unlink`                  |
 
-**Mutual exclusivity invariant:** A given issue ID may appear in at most one relational field for any single issue. If `parent_id === "m-a1b2c3d4"`, then `"m-a1b2c3d4"` must not also appear in `blocked_by` or `related_to` for that same issue.
+**Mutual exclusivity.** A given issue ID may appear in at most one of `blocked_by` or `related_to` for any single issue. If `is-a1b2c3d4` appears in issue A's `blocked_by`, it must not also appear in A's `related_to`, and vice versa.
+
+### Blockers (`blocked_by`)
+
+`blocked_by` records which issues must be resolved before this issue can proceed. A blocker is considered **resolved** when the blocking issue reaches a terminal status (as defined in `config.json`).
+
+- An issue cannot block itself.
+- Adding a dependency must not create a blocking cycle (direct or transitive). If B is already blocked by A, then adding A blocked-by B would create the cycle A → B → A and is rejected.
+- Whether unresolved blockers actually prevent status transitions depends on the `enforce_blockers` config. See [Blocker Enforcement](#blocker-enforcement).
+
+### One-Way Relations (`related_to`)
+
+`mem add relation A B` adds a one-way reference from A to B. Issue B is unaware of A — nothing is written to B's record. This is useful for "see also" pointers where the relationship is meaningful in one direction.
+
+- An issue cannot be related to itself.
+- The target issue must exist.
+- The target must not already be in the source's `related_to` array.
+- Mutual exclusivity with `blocked_by` is enforced: the target must not appear in the source's `blocked_by`.
+
+Removed with `mem remove relation A B`, which removes B from A's `related_to`.
+
+### Bidirectional Links
+
+`mem link A B` adds a bidirectional reference — both A and B's `related_to` arrays are updated. `mem unlink A B` removes the reference from both sides.
+
+Bidirectional links use the same `related_to` storage as one-way relations. The distinction is purely at the command level: `mem link` writes two `related_to` entries (one on each issue); `mem add relation` writes one. Once written, there is no stored marker distinguishing a bidirectional link from two coincidental one-way relations.
+
+Validation for `mem link A B`:
+
+- Both issues must exist. Neither may reference itself.
+- Mutual exclusivity with `blocked_by` is enforced in both directions: B must not appear in A's `blocked_by`, and A must not appear in B's `blocked_by`.
+- If the reverse link already exists (A is already in B's `related_to`), the reverse write is silently skipped — only the primary direction is required to be new.
+- Both directions are validated upfront. If any validation fails, the entire command is rejected and nothing is written.
+
+---
 
 ## CLI
 
 ### Invocation
 
 ```
-mem <command> [options] [arguments]
+mem <command> [subcommand] [options] [arguments]
 ```
 
-Subcommand style (e.g., `mem create`, `mem list`, `mem add label`). This leaves room for non-issue commands like `mem init`, `mem prime`, `mem doctor`.
+Subcommand style (e.g., `mem create issue`, `mem set title`, `mem add blocker`). This leaves room for non-entity commands like `mem init`, `mem prime`, `mem doctor`.
 
 ### Agent Interaction
 
 Agents interact exclusively through the CLI. They invoke `mem` commands the same way a human would. No direct file manipulation.
+
+### Response Conventions
+
+All commands that produce structured output use JSON on **stdout** with exit code **0**.
+
+**Success envelopes:**
+
+Commands that return meaningful data use a `data` wrapper:
+
+```json
+{ "data": { ... } }
+```
+
+Commands where there is nothing meaningful to return (mutations, removals) use:
+
+```json
+{ "success": true }
+```
+
+A `data` field may be added alongside `success` when there is side-effect metadata to report (e.g., cleaned-up references on delete):
+
+```json
+{ "success": true, "data": { "unlinked": ["is-e5f6a7b8"] } }
+```
+
+Summary by command type:
+
+- **Create commands** — `{ "data": { "id": "..." } }`. The generated ID is the one piece of information the caller doesn't already have.
+- **Add sub-entity commands** (`add label`, `add ac`, `add note`) — `{ "data": { "<type>_id": "..." } }`. Returns the generated sub-entity ID.
+- **Mutations and removals** — `{ "success": true }`. The caller already knows what entity it acted on.
+- **Deletes** — `{ "success": true, "data": { ... } }`. Includes side-effect information such as cleaned-up references.
+- **Query commands** — `{ "data": { ... } }` or `{ "data": [ ... ] }`. Returns the matching results.
+
+**Error envelope (stderr, non-zero exit):**
+
+```json
+{ "error": "ERROR_CODE", "message": "Human-readable explanation" }
+```
+
+`error` is a machine-readable code for programmatic matching. `message` is a human-readable explanation. The error object may carry additional keys specific to the error code (e.g., a `blockers` array on `BLOCKED`).
+
+### Common Error Codes
+
+The following error codes apply broadly and are **not** repeated in per-command documentation:
+
+| Code                  | Trigger                                                                                         |
+| --------------------- | ----------------------------------------------------------------------------------------------- |
+| `NOT_INITIALIZED`     | `.mem/` directory not found; run `mem init` first                                               |
+| `VALIDATION_ERROR`    | A field value fails schema constraints, a malformed ID, or an invalid flag value                |
+| `REFERENCE_NOT_FOUND` | A referenced entity (issue, epic, sub-entity) does not exist                                    |
+| `INPUT_ERROR`         | Malformed JSON via `--json`, mutually exclusive flags combined, or missing required arguments   |
+| `LABEL_NOT_ALLOWED`   | A label value is not in the configured `labels` list. Only applies when `labels` is configured. |
+
+Only **additional** error codes beyond these five are listed per command.
 
 ---
 
@@ -154,1857 +426,600 @@ Agents interact exclusively through the CLI. They invoke `mem` commands the same
 
 #### `mem init`
 
-Initializes `.mem/issues.jsonl` and `.mem/config.json`. Also creates `.mem/.gitignore` with entries for operational files used by concurrent mode (see below).
+Initializes `.mem/issues.jsonl` and `.mem/config.json`.
 
-**Idempotent merge.** If `.mem/` already exists, `mem init` creates any missing files and leaves existing files untouched. Always exits 0. This makes the command safe to run repeatedly — useful in setup scripts, onboarding docs, and CI pipelines without requiring callers to check whether initialization has already occurred.
-
-##### `.mem/.gitignore`
-
-`mem init` preemptively creates `.mem/.gitignore` regardless of whether `config.json` exists or whether `concurrent_mode` is enabled. The entries don't cause harm when concurrent mode is off, and having them in place avoids accidental commits if concurrent mode is enabled later.
-
-```gitignore
-# Operational state for concurrent mode (pessimistic file locking).
-# Transient process-level lock file — not meaningful across machines or restarts.
-issues.lock
-
-# Operational state for concurrent mode (optimistic concurrency control).
-# Tracks the current revision number and content hash for OCC.
-# Local to each clone — rev numbers are not portable across machines.
-meta.json
-
-# Operational state for concurrent mode (optimistic concurrency control).
-# Point-in-time snapshots of issues.jsonl used for OCC diffing.
-# Local to each clone — snapshots are not portable across machines.
-snapshots/
-```
+**Idempotent.** If `.mem/` already exists, creates any missing files and leaves existing files untouched. Always exits 0. Safe to run repeatedly in setup scripts, onboarding docs, and CI pipelines.
 
 #### `mem prime`
 
-Outputs a prompt intended for agent consumption. Can be placed somewhere the agent has access to, such as `AGENTS.md`. Contains instructions, guidance, and common workflows for interacting with mem. Should probably return a prompt that is tailored to the specific `mem` config that is being used (e.g. `concurrent_mode` is true or false).
+Outputs a prompt intended for agent consumption. Contains instructions, guidance, and common workflows for interacting with mem, tailored to the current `config.json` (e.g., available statuses, enforcement rules).
 
 #### `mem doctor`
 
-Performs validations and integrity checks on the JSONL database.
+Performs validations and integrity checks on the database.
 
-> **Open:** The specific set of validations is undecided. See [Open Questions](#open-questions).
+Checks include:
 
-### Issue Lifecycle
+- Schema validation (every line matches the `Epic` or `Issue` type)
+- Referential integrity (all `epic_id`, `blocked_by`, `related_to` references resolve)
+- Duplicate ID detection (across all entity and sub-entity IDs)
+- Invariant checks (`closed_at` ↔ terminal status co-occurrence, `blocked_by`/`related_to` mutual exclusivity)
+- Blocking cycle detection
+- `enforce_blockers` violation detection (issues currently in violation of enforcement rules)
+- Allowed-label violation detection (entities carrying labels not present in the configured `labels` list, when `labels` is configured)
+- Config validation
 
-#### `mem create`
+---
+
+### Creating Entities
+
+#### `mem create issue`
 
 Create a new issue.
 
-##### Usage Examples
-
-- `mem create --json '{ "title": "..." }'`
-- `mem create --title "..."`
-- `mem create --json < issue.json`
-
-> Note: Flags are supported for all relevant fields, such as `title`, `description`, `status`, `priority`, etc. If a flag/field is not provided, a default value will be used (e.g. `undefined` for description, `4` for priority, etc.). Using the `--json` flag together with a flag like `--title` will result in an error.
-
-##### Response format
-
-**Success (stdout, exit 0):**
-
-```json
-{
-  "data": {
-    "id": "m-a1b2c3d4"
-  }
-}
+```
+mem create issue --title "..." [--description "..."] [--priority N] [--status S] [--epic <epic-id>]
+mem create issue --json '{ "title": "...", ... }'
 ```
 
-The response confirms creation and provides the generated ID — the one piece of information the caller doesn't already have. The agent authored the title, description, notes, etc., so echoing them back would duplicate content already present in the context window. If the full issue is ever needed, `mem show` is available.
+If a field is not provided, defaults apply: `status` uses `default_status` from config, `priority` defaults to `4` (low), others are absent. `--json` and individual field flags are mutually exclusive.
 
-**Error (stderr, exit non-zero):**
+**Response:**
 
 ```json
-{
-  "error": "VALIDATION_ERROR",
-  "message": "Title exceeds maximum length of 300 characters"
-}
+{ "data": { "id": "is-a1b2c3d4" } }
 ```
 
-`error` is a machine-readable string for programmatic matching; `message` is a human-readable explanation. The error object may carry additional keys specific to the error code.
+**Additional error codes:** `DUPLICATE_TITLE` — an issue within the same scope (same epic, or among standalone issues) already has this title.
 
-Error codes applicable to `mem create`:
+#### `mem create epic`
 
-| Code                  | Trigger                                                                       |
-| --------------------- | ----------------------------------------------------------------------------- |
-| `VALIDATION_ERROR`    | A field value fails schema constraints (too long, out of range, wrong type)   |
-| `REFERENCE_NOT_FOUND` | `parent_id` references a nonexistent issue                                    |
-| `DEPTH_EXCEEDED`      | Creating this child would exceed the max hierarchy depth of 3                 |
-| `INPUT_ERROR`         | Malformed JSON via `--json`, or `--json` combined with individual field flags |
-| `NOT_INITIALIZED`     | `.mem/` directory not found; run `mem init` first                             |
-| `DUPLICATE_TITLE`     | A sibling issue, <id>, already exists with the same title                     |
+Create a new epic.
 
-#### `mem list`
+```
+mem create epic --title "..." [--description "..."]
+mem create epic --json '{ "title": "...", ... }'
+```
 
-List issues, with support for filtering, sorting, limiting, and controlling output detail.
+**Response:**
 
-##### Flags
+```json
+{ "data": { "id": "ep-7f3a9c01" } }
+```
+
+**Additional error codes:** `DUPLICATE_TITLE` — an epic with this title already exists.
+
+---
+
+### Listing Entities
+
+#### `mem list issues`
+
+List issues with filtering, sorting, limiting, and output level control. Different filters are ANDed together, and the repeatable filters can be used to OR within that filter.
 
 **Filtering:**
 
-| Flag                 | Description                                                              |
-| -------------------- | ------------------------------------------------------------------------ |
-| `--status <value>`   | Filter by status (`open`, `in_progress`, `closed`)                       |
-| `--priority <value>` | Filter by priority (`0`–`4`)                                             |
-| `--label <label>`    | Filter to issues carrying this label                                     |
-| `--root`             | Filter to root issues only (no `parent_id`)                              |
-| `--leaf`             | Filter to leaf issues only (no children, mutually exclusive with --root) |
+| Flag                 | Description                                                                                                    |
+| -------------------- | -------------------------------------------------------------------------------------------------------------- |
+| `--status <value>`   | Filter by status (must be a configured status name) (repeatable, ORed)                                         |
+| `--priority <value>` | Filter by priority (`0`–`4`) (repeatable, ORed)                                                                |
+| `--label <label>`    | Filter to issues carrying this label (repeatable, ORed). Must be in the configured `labels` list when present. |
+| `--epic <id>`        | Filter to issues belonging to a specific epic                                                                  |
+| `--no-epic`          | Filter to standalone issues (no `epic_id`)                                                                     |
 
-Multiple filters may be combined in a single invocation; they are ANDed together. Repeating the same flag (e.g. `--label bug --label ux`) is allowed where it makes sense and ORs within that flag. `--parent` and `--root` are mutually exclusive.
+`--epic` and `--no-epic` are mutually exclusive. Multiple filters are ANDed together.
 
 **Sorting:**
 
-| Flag             | Description                                                              |
-| ---------------- | ------------------------------------------------------------------------ |
-| `--sort <field>` | Sort by field: `created_at`, `updated_at`, `priority`, `status`, `title` |
-| `--asc`          | Sort ascending                                                           |
-| `--desc`         | Sort descending                                                          |
+| Flag             | Description                                                        |
+| ---------------- | ------------------------------------------------------------------ |
+| `--sort <field>` | Sort by: `created_at`, `updated_at`, `priority`, `status`, `title` |
+| `--asc`          | Sort ascending                                                     |
+| `--desc`         | Sort descending                                                    |
 
-Default sort is `created_at` descending (newest first). `--asc` and `--desc` are mutually exclusive; if neither is provided, the direction falls back to the default for the chosen sort field: `priority` defaults ascending (critical first), all others default descending.
+Default sort is `created_at` descending. `--asc` and `--desc` are mutually exclusive. If neither is provided, `priority` defaults ascending (critical first); all others default descending.
 
-**Limiting:**
+No default limit — all matching issues are returned unless `--limit <n>` is specified.
 
-| Flag          | Description                |
-| ------------- | -------------------------- |
-| `--limit <n>` | Return at most `n` results |
-
-No default limit — all matching issues are returned unless `--limit` is specified.
-
-**Output level:**
-
-| Flag        | Fields included                                              |
-| ----------- | ------------------------------------------------------------ |
-| _(none)_    | `id`, `title`, `description`                                 |
-| `--compact` | `id`, `title`                                                |
-| `--verbose` | `id`, `title`, `description`, `notes`, `acceptance_criteria` |
-
-`--compact` and `--verbose` are mutually exclusive.
-
-##### Usage Examples
-
-- `mem list`
-- `mem list --status open --sort priority`
-- `mem list --label bug --label ux --limit 10 --compact`
-- `mem list --root --verbose`
-
-##### Response Format
-
-**Success (stdout, exit 0):**
-
-Default output level:
+**Response:**
 
 ```json
 {
   "data": [
     {
-      "id": "m-a1b2c3d4",
+      "id": "is-a1b2c3d4",
       "title": "Implement auth middleware",
-      "description": "Add JWT validation to all protected routes"
+      "description": "Add JWT validation",
+      "epic_id": "ep-7f3a9c01",
+      "status": "backlog",
+      "priority": 2,
+      "counts": { "labels": 2, "notes": 1, "acceptance_criteria": 2 }
     },
     {
-      "id": "m-e5f6a7b8",
+      "id": "is-e5f6a7b8",
       "title": "Fix login redirect loop",
-      "description": null
+      "description": null,
+      "epic_id": null,
+      "status": "in_progress",
+      "priority": 3,
+      "counts": { "labels": 0, "notes": 0, "acceptance_criteria": 0 }
     }
   ]
 }
 ```
 
-When no issues match the filters, `data` is an empty array:
+Empty `data` array when no issues match.
+
+#### `mem list epics`
+
+List epics. Each epic includes its derived `issue_summary`.
+
+**Filtering:**
+
+| Flag              | Description                                                                                                   |
+| ----------------- | ------------------------------------------------------------------------------------------------------------- |
+| `--label <label>` | Filter to epics carrying this label (repeatable, ORed). Must be in the configured `labels` list when present. |
+| `--empty`         | Filter to epics with no child issues                                                                          |
+| `--open`          | Filter to epics that have open child issues (i.e. not terminal) (includes empty epics)                        |
+| `--closed`        | Filter to epics whose child issues are all terminal                                                           |
+
+`--open`, and `--closed` are mutually exclusive.
+
+**Sorting:**
+
+| Flag             | Description                                  |
+| ---------------- | -------------------------------------------- |
+| `--sort <field>` | Sort by: `created_at`, `updated_at`, `title` |
+| `--asc`          | Sort ascending                               |
+| `--desc`         | Sort descending                              |
+
+Default sort is `created_at` descending. No default limit unless `--limit <n>` is specified.
+
+**Response:**
 
 ```json
 {
-  "data": []
-}
-```
-
-**Error (stderr, exit non-zero):**
-
-```json
-{
-  "error": "VALIDATION_ERROR",
-  "message": "Invalid status value: 'pending'. Must be one of: open, in_progress, closed"
-}
-```
-
-Error codes applicable to `mem list`:
-
-| Code                  | Trigger                                                                                                |
-| --------------------- | ------------------------------------------------------------------------------------------------------ |
-| `VALIDATION_ERROR`    | Invalid flag value (bad status, priority out of range, non-positive limit)                             |
-| `REFERENCE_NOT_FOUND` | `--parent` references a nonexistent issue                                                              |
-| `INPUT_ERROR`         | Mutually exclusive flags combined (`--compact` + `--verbose`, `--leaf` + `--root`, `--asc` + `--desc`) |
-| `NOT_INITIALIZED`     | `.mem/` directory not found; run `mem init` first                                                      |
-
-#### `mem show <id>`
-
-Show the complete state of a single issue, including all schema fields. Optionally include related issues for additional context.
-
-##### Flags
-
-**Related issues:**
-
-| Flag          | Description                                                         |
-| ------------- | ------------------------------------------------------------------- |
-| `--children`  | Include direct children of this issue                               |
-| `--parent`    | Include the parent issue                                            |
-| `--siblings`  | Include sibling issues (other issues sharing the same parent)       |
-| `--blockers`  | Include issues that block this issue (`blocked_by` references)      |
-| `--blocking`  | Include issues that this issue blocks (reverse `blocked_by` lookup) |
-| `--relations` | Include loosely related issues (`related_to` references)            |
-
-Multiple flags may be combined in a single invocation. When no relationship flags are provided, only the target issue is returned. Each flag adds a corresponding key to the response — the key is absent when the flag is not provided.
-
-Related issues use a summary representation (`id`, `title`, `status`, `priority`) rather than full issue objects. This keeps the response compact while giving the caller enough context to decide whether to `mem show` a related issue for more detail.
-
-##### Usage Examples
-
-- `mem show m-a1b2c3d4`
-- `mem show m-a1b2c3d4 --children`
-- `mem show m-a1b2c3d4 --parent --siblings`
-- `mem show m-a1b2c3d4 --blockers --blocking`
-- `mem show m-a1b2c3d4 --children --parent --blockers --blocking --siblings --relations`
-
-##### Response Format
-
-**Success (stdout, exit 0):**
-
-Without relationship flags — `data` is the full issue object:
-
-```json
-{
-  "data": {
-    "id": "m-a1b2c3d4",
-    "title": "Implement auth middleware",
-    "description": "Add JWT validation to all protected routes",
-    "status": "in_progress",
-    "priority": 2,
-    "acceptance_criteria": [
-      { "id": "ac-1a2b", "value": "All /api/* routes require a valid JWT" },
-      { "id": "ac-3c4d", "value": "Expired tokens return 401" }
-    ],
-    "labels": [
-      { "id": "lb-5e6f", "value": "backend" },
-      { "id": "lb-7a8b", "value": "security" }
-    ],
-    "notes": [
-      {
-        "id": "nt-9c0d",
-        "value": "Consider using jose library for JWT handling"
+  "data": [
+    {
+      "id": "ep-7f3a9c01",
+      "title": "Auth overhaul",
+      "description": "Revamp the authentication system",
+      "issue_summary": {
+        "total": 5,
+        "by_status": { "backlog": 2, "in_progress": 1, "closed": 2 },
+        "all_terminal": false
       }
-    ],
-    "parent_id": "m-f1e2d3c4",
-    "blocked_by": ["m-b5a6c7d8"],
-    "related_to": ["m-e9f0a1b2"],
-    "created_at": "2026-02-20T14:30:00Z",
-    "updated_at": "2026-02-25T09:15:00Z"
-  }
+    }
+  ]
 }
 ```
 
-With relationship flags (e.g., `--children --blockers`) — corresponding keys are added to `data` alongside the issue's own fields:
+#### `mem list labels`
 
-```json
-{
-  "data": {
-    "id": "m-a1b2c3d4",
-    "title": "Implement auth middleware",
-    "...": "...all other issue fields...",
-    "children": [
-      {
-        /** all issue fields */
-      },
-      {
-        /** all issue fields */
-      }
-    ],
-    "blockers": [
-      {
-        /** all issue fields */
-      }
-    ]
-  }
-}
-```
+List labels with usage counts, sorted alphabetically.
 
-`parent` is a single object (or `null` if the issue has no parent). All other relationship keys are arrays (empty if no matching issues exist). `siblings` returns an empty array for root issues — the concept only applies to issues that share a common parent.
+**Behavior depends on config:**
 
-**Error (stderr, exit non-zero):**
+- **`labels` not configured:** Lists all distinct labels in use across all entities. Labels with zero usage are not shown.
+- **`labels` configured:** Lists every label in the configured allowed list, including those with a count of `0`. Labels present in the data but absent from the configured list are excluded — use `mem doctor` to find those.
 
-```json
-{
-  "error": "REFERENCE_NOT_FOUND",
-  "message": "No issue found with ID 'm-a1b2c3d4'"
-}
-```
-
-Error codes applicable to `mem show`:
-
-| Code                  | Trigger                                           |
-| --------------------- | ------------------------------------------------- |
-| `VALIDATION_ERROR`    | Malformed issue ID (doesn't match `m-XXXXXXXX`)   |
-| `REFERENCE_NOT_FOUND` | No issue exists with the given ID                 |
-| `NOT_INITIALIZED`     | `.mem/` directory not found; run `mem init` first |
-
-#### `mem start <id>`
-
-Start an issue. Sets `status` to `"in_progress"` and updates `updated_at`.
-
-- If the issue is already `"in_progress"`, the command is rejected.
-- If the issue is `"closed"`, the command is rejected — use `mem reopen` first.
-- If the issue has open blockers, the `--force` flag must be provided. Without it, reject with a helpful error message listing the open blockers.
-
-##### Flags
-
-| Flag      | Description                                     |
-| --------- | ----------------------------------------------- |
-| `--force` | Allow starting an issue that has open blockers. |
-
-##### Usage Examples
-
-- `mem start m-a1b2c3d4`
-- `mem start m-a1b2c3d4 --force`
-
-##### Response Format
-
-**Success (stdout, exit 0):**
-
-```json
-{
-  "data": {
-    "id": "m-a1b2c3d4"
-  }
-}
-```
-
-**Error (stderr, exit non-zero):**
-
-```json
-{
-  "error": "OPEN_BLOCKERS",
-  "message": "Issue m-a1b2c3d4 has 2 open blockers. Use --force to start anyway.",
-  "blockers": ["m-b5a6c7d8", "m-c9d0e1f2"]
-}
-```
-
-Error codes applicable to `mem start`:
-
-| Code                  | Trigger                                                |
-| --------------------- | ------------------------------------------------------ |
-| `VALIDATION_ERROR`    | Malformed issue ID (doesn't match `m-XXXXXXXX`)        |
-| `REFERENCE_NOT_FOUND` | No issue exists with the given ID                      |
-| `ALREADY_IN_PROGRESS` | Issue is already in `"in_progress"` status             |
-| `ALREADY_CLOSED`      | Issue is in `"closed"` status; use `mem reopen` first  |
-| `OPEN_BLOCKERS`       | Issue has open blockers and `--force` was not provided |
-| `NOT_INITIALIZED`     | `.mem/` directory not found; run `mem init` first      |
-
-#### `mem close <id>`
-
-Close an issue. Sets `status` to `"closed"`, sets `closed_at` to the current timestamp, and updates `updated_at`.
-
-- If the issue is already closed, the command is rejected.
-- If the issue has open children or open blockers, the `--force` flag must be provided. Without it, reject with a helpful error message listing the open children and/or blockers.
-- To close the issue **and** all open children/descendants, include both `--force` and `--cascade`. During a cascade close, every open descendant has its status set to `"closed"` and a note appended: `"Parent/ancestor issue <issue-id> closed using --cascade"` (where `<issue-id>` is the ID of the issue that was explicitly closed, not the descendant's immediate parent). This note is the marker that `mem reopen --cascade` uses to identify which descendants to reopen.
-- `--cascade` without `--force` is an error.
-
-##### Flags
-
-| Flag        | Description                                                                                 |
-| ----------- | ------------------------------------------------------------------------------------------- |
-| `--force`   | Allow closing an issue that has open children. Without `--cascade`, children are left open. |
-| `--cascade` | Close all open children and descendants. Must be combined with `--force`.                   |
-
-##### Usage Examples
-
-- `mem close m-a1b2c3d4`
-- `mem close m-a1b2c3d4 --force`
-- `mem close m-a1b2c3d4 --force --cascade`
-
-##### Response Format
-
-**Success (stdout, exit 0):**
-
-Without `--cascade`:
-
-```json
-{
-  "data": {
-    "id": "m-a1b2c3d4"
-  }
-}
-```
-
-With `--cascade`:
-
-```json
-{
-  "data": {
-    "id": "m-a1b2c3d4",
-    "cascade_closed": ["m-b5a6c7d8", "m-c9d0e1f2"]
-  }
-}
-```
-
-`cascade_closed` lists the IDs of all descendants whose status was changed to `"closed"`. Descendants that were already closed are excluded. If `--cascade` is provided but the issue has no open descendants, `cascade_closed` is an empty array.
-
-**Error (stderr, exit non-zero):**
-
-```json
-{
-  "error": "OPEN_CHILDREN",
-  "message": "Issue m-a1b2c3d4 has 3 open children. Use --force to close anyway, or --force --cascade to close this issue and all descendants.",
-  "children": ["m-e5f6a7b8", "m-c9d0e1f2", "m-d3e4f5a6"]
-}
-```
-
-Error codes applicable to `mem close`:
-
-| Code                  | Trigger                                                |
-| --------------------- | ------------------------------------------------------ |
-| `VALIDATION_ERROR`    | Malformed issue ID (doesn't match `m-XXXXXXXX`)        |
-| `REFERENCE_NOT_FOUND` | No issue exists with the given ID                      |
-| `ALREADY_CLOSED`      | Issue is already in `"closed"` status                  |
-| `OPEN_CHILDREN`       | Issue has open children and `--force` was not provided |
-| `OPEN_BLOCKERS`       | Issue has open blockers and `--force` was not provided |
-| `INPUT_ERROR`         | `--cascade` provided without `--force`                 |
-| `NOT_INITIALIZED`     | `.mem/` directory not found; run `mem init` first      |
-
-#### `mem reopen <id>`
-
-Reopen a closed issue. Sets `status` to `"open"`, removes `closed_at`, and updates `updated_at`.
-
-- If the issue is not currently `"closed"`, the command is rejected.
-- To also reopen descendants that were closed during a previous `mem close --cascade` on this issue, use `--cascade`. This searches for descendants containing the cascade-close note referencing this issue's ID (`"Parent/ancestor issue <id> closed using --cascade"`), reopens any that are still closed, and removes the note from all matched descendants.
-
-##### Flags
-
-| Flag        | Description                                                                            |
-| ----------- | -------------------------------------------------------------------------------------- |
-| `--cascade` | Reopen descendants that were closed by a previous `mem close --cascade` on this issue. |
-
-##### Usage Examples
-
-- `mem reopen m-a1b2c3d4`
-- `mem reopen m-a1b2c3d4 --cascade`
-
-##### Response Format
-
-**Success (stdout, exit 0):**
-
-Without `--cascade`:
-
-```json
-{
-  "data": {
-    "id": "m-a1b2c3d4"
-  }
-}
-```
-
-With `--cascade`:
-
-```json
-{
-  "data": {
-    "id": "m-a1b2c3d4",
-    "cascade_reopened": ["m-b5a6c7d8", "m-c9d0e1f2"]
-  }
-}
-```
-
-`cascade_reopened` lists the IDs of all descendants whose status was changed from `"closed"` to `"open"`. Descendants that had the cascade-close note but were already reopened manually are excluded. If `--cascade` is provided but no matching descendants are found, `cascade_reopened` is an empty array.
-
-**Error (stderr, exit non-zero):**
-
-```json
-{
-  "error": "NOT_CLOSED",
-  "message": "Issue m-a1b2c3d4 is not closed (current status: 'open')"
-}
-```
-
-Error codes applicable to `mem reopen`:
-
-| Code                  | Trigger                                           |
-| --------------------- | ------------------------------------------------- |
-| `VALIDATION_ERROR`    | Malformed issue ID (doesn't match `m-XXXXXXXX`)   |
-| `REFERENCE_NOT_FOUND` | No issue exists with the given ID                 |
-| `NOT_CLOSED`          | Issue is not in `"closed"` status                 |
-| `NOT_INITIALIZED`     | `.mem/` directory not found; run `mem init` first |
-
-#### `mem delete <id>`
-
-Hard delete an issue.
-
-- If an issue has children, the operation is rejected and an error is returned.
-- `--force` — Delete the issue and transparently unlink its children (children become root issues).
-- `--force --cascade` — Delete the issue and its entire descendant tree.
-- Regardless of whether of not `--force` is neeeded, transparently unlink all other issues that reference the deleted issue using either `blocked_by` or `related_to`.
-- Additionally, if the deleted issue's descendants are also deleted (e.g. `--force --cascade`), then recursively apply this same unlinking logic.
-- `--cascade` without `--force` is an error.
-
-##### Flags
-
-| Flag        | Description                                                                                                   |
-| ----------- | ------------------------------------------------------------------------------------------------------------- |
-| `--force`   | Allow deleting an issue that has children. Without `--cascade`, children are unlinked and become root issues. |
-| `--cascade` | Delete the issue and its entire descendant tree. Must be combined with `--force`.                             |
-
-##### Usage Examples
-
-- `mem delete m-a1b2c3d4`
-- `mem delete m-a1b2c3d4 --force`
-- `mem delete m-a1b2c3d4 --force --cascade`
-
-##### Response Format
-
-**Success (stdout, exit 0):**
-
-Without `--force`:
-
-```json
-{
-  "data": {
-    "id": "m-a1b2c3d4",
-    "unlinked": []
-  }
-}
-```
-
-With `--force` (children become root issues):
-
-```json
-{
-  "data": {
-    "id": "m-a1b2c3d4",
-    "orphaned": ["m-b5a6c7d8"],
-    "unlinked": ["m-e5f6a7b8"]
-  }
-}
-```
-
-With `--force --cascade`:
-
-```json
-{
-  "data": {
-    "id": "m-a1b2c3d4",
-    "cascade_deleted": ["m-b5a6c7d8", "m-c9d0e1f2"],
-    "unlinked": ["m-e5f6a7b8"]
-  }
-}
-```
-
-`unlinked` lists issues that had `blocked_by` or `related_to` references to any deleted issue cleaned up. Always present; empty array if no references were affected. `orphaned` lists children whose `parent_id` was removed, making them root issues. Present only when `--force` is used without `--cascade`. `cascade_deleted` lists all descendants that were also deleted. Present only when `--force --cascade` is used; empty array if the issue has no descendants.
-
-**Error (stderr, exit non-zero):**
-
-```json
-{
-  "error": "HAS_CHILDREN",
-  "message": "Issue m-a1b2c3d4 has 2 children. Use --force to delete and orphan children, or --force --cascade to delete this issue and all descendants.",
-  "children": ["m-b5a6c7d8", "m-c9d0e1f2"]
-}
-```
-
-Error codes applicable to `mem delete`:
-
-| Code                  | Trigger                                           |
-| --------------------- | ------------------------------------------------- |
-| `VALIDATION_ERROR`    | Malformed issue ID (doesn't match `m-XXXXXXXX`)   |
-| `REFERENCE_NOT_FOUND` | No issue exists with the given ID                 |
-| `HAS_CHILDREN`        | Issue has children and `--force` was not provided |
-| `INPUT_ERROR`         | `--cascade` provided without `--force`            |
-| `NOT_INITIALIZED`     | `.mem/` directory not found; run `mem init` first |
-
-### Field Mutations
-
-These commands are sugar over direct field updates. They enforce the same invariants as any other mutation path.
-
-> **Note:** There is no general-purpose `update` command. The sugar commands below cover the needed use cases. The `update` command was considered (using JSON Patch or JSON Merge Patch) but was dropped because these sugar commands cover ~95% of use cases with a simpler, less error-prone interface.
-
-#### `mem set title <id> <title>`
-
-Set or rename the title of an issue. Updates `updated_at`.
-
-##### Usage Examples
-
-- `mem set title m-a1b2c3d4 "Implement auth middleware"`
-
-##### Response Format
-
-**Success (stdout, exit 0):**
-
-```json
-{
-  "data": {
-    "id": "m-a1b2c3d4"
-  }
-}
-```
-
-**Error (stderr, exit non-zero):**
-
-```json
-{
-  "error": "DUPLICATE_TITLE",
-  "message": "A sibling issue m-e5f6a7b8 already has the title 'Implement auth middleware'"
-}
-```
-
-Error codes applicable to `mem set title`:
-
-| Code                  | Trigger                                             |
-| --------------------- | --------------------------------------------------- |
-| `VALIDATION_ERROR`    | Malformed issue ID, or title exceeds 300 characters |
-| `REFERENCE_NOT_FOUND` | No issue exists with the given ID                   |
-| `DUPLICATE_TITLE`     | A sibling issue already exists with the same title  |
-| `NOT_INITIALIZED`     | `.mem/` directory not found; run `mem init` first   |
-
-#### `mem set description <id> <description>`
-
-Set or change the description of an issue. Updates `updated_at`.
-
-##### Usage Examples
-
-- `mem set description m-a1b2c3d4 "Add JWT validation to all protected routes"`
-
-##### Response Format
-
-**Success (stdout, exit 0):**
-
-```json
-{
-  "data": {
-    "id": "m-a1b2c3d4"
-  }
-}
-```
-
-**Error (stderr, exit non-zero):**
-
-```json
-{
-  "error": "VALIDATION_ERROR",
-  "message": "Description exceeds maximum length of 2500 characters"
-}
-```
-
-Error codes applicable to `mem set description`:
-
-| Code                  | Trigger                                                    |
-| --------------------- | ---------------------------------------------------------- |
-| `VALIDATION_ERROR`    | Malformed issue ID, or description exceeds 2500 characters |
-| `REFERENCE_NOT_FOUND` | No issue exists with the given ID                          |
-| `NOT_INITIALIZED`     | `.mem/` directory not found; run `mem init` first          |
-
-#### `mem set status <id> <status>`
-
-Update the status of an issue. Sets `status` to the given value and updates `updated_at`. Enforces the same invariants as the lifecycle commands (`start`, `close`, `reopen`).
-
-Status transition rules:
-
-- **`open → in_progress`:** If the issue has open blockers, `--force` is required.
-- **`open → closed` or `in_progress → closed`:** If the issue has open children or open blockers, `--force` is required. Sets `closed_at` to the current timestamp.
-- **`in_progress → open`:** Allowed unconditionally.
-- **`closed → open`:** Removes `closed_at`. Allowed unconditionally.
-- **`closed → in_progress`:** Removes `closed_at`. If the issue has open blockers, `--force` is required.
-- Setting status to its current value is rejected as a no-op.
-
-Does not support `--cascade`. For cascade close or cascade reopen, use the dedicated `mem close --force --cascade` or `mem reopen --cascade` commands.
-
-##### Flags
-
-| Flag      | Description                                                 |
-| --------- | ----------------------------------------------------------- |
-| `--force` | Allow transitions that have open blockers or open children. |
-
-##### Usage Examples
-
-- `mem set status m-a1b2c3d4 in_progress`
-- `mem set status m-a1b2c3d4 closed --force`
-
-##### Response Format
-
-**Success (stdout, exit 0):**
-
-```json
-{
-  "data": {
-    "id": "m-a1b2c3d4"
-  }
-}
-```
-
-**Error (stderr, exit non-zero):**
-
-```json
-{
-  "error": "OPEN_BLOCKERS",
-  "message": "Issue m-a1b2c3d4 has 2 open blockers. Use --force to override.",
-  "blockers": ["m-b5a6c7d8", "m-c9d0e1f2"]
-}
-```
-
-Error codes applicable to `mem set status`:
-
-| Code                  | Trigger                                                                                  |
-| --------------------- | ---------------------------------------------------------------------------------------- |
-| `VALIDATION_ERROR`    | Malformed issue ID, or invalid status value                                              |
-| `REFERENCE_NOT_FOUND` | No issue exists with the given ID                                                        |
-| `NO_CHANGE`           | Issue already has the given status                                                       |
-| `OPEN_BLOCKERS`       | Transition to `in_progress` or `closed` blocked by open blockers; `--force` not provided |
-| `OPEN_CHILDREN`       | Transition to `closed` blocked by open children; `--force` not provided                  |
-| `NOT_INITIALIZED`     | `.mem/` directory not found; run `mem init` first                                        |
-
-#### `mem set priority <id> <priority>`
-
-Update the priority of an issue. Sets `priority` to the given value and updates `updated_at`.
-
-##### Usage Examples
-
-- `mem set priority m-a1b2c3d4 1`
-
-##### Response Format
-
-**Success (stdout, exit 0):**
-
-```json
-{
-  "data": {
-    "id": "m-a1b2c3d4"
-  }
-}
-```
-
-**Error (stderr, exit non-zero):**
-
-```json
-{
-  "error": "VALIDATION_ERROR",
-  "message": "Invalid priority: 5. Must be 0-4 (0=critical, 4=low)"
-}
-```
-
-Error codes applicable to `mem set priority`:
-
-| Code                  | Trigger                                           |
-| --------------------- | ------------------------------------------------- |
-| `VALIDATION_ERROR`    | Malformed issue ID, or priority not in range 0–4  |
-| `REFERENCE_NOT_FOUND` | No issue exists with the given ID                 |
-| `NOT_INITIALIZED`     | `.mem/` directory not found; run `mem init` first |
-
-#### `mem move <id> <new-parent-id>`
-
-Move an issue under a different parent. Sets `parent_id` to the new parent's ID and updates `updated_at`. To unparent an issue (make it a root issue), use `--root` instead of providing a `<new-parent-id>`.
-
-- The new parent must exist.
-- Moving an issue under one of its own descendants is rejected (would create a cycle).
-- Moving an issue to its current parent is rejected as a no-op. Using `--root` on a root issue is likewise rejected.
-- The max hierarchy depth of 3 must be satisfied after the move. The check considers the full subtree of the moved issue — if the issue has children or deeper descendants, the deepest descendant's new depth must not exceed 3.
-- Relational mutual exclusivity must hold: the new parent ID must not appear in the issue's `blocked_by` or `related_to`.
-- `--root` and `<new-parent-id>` are mutually exclusive.
-
-##### Flags
-
-| Flag     | Description                                                                                   |
-| -------- | --------------------------------------------------------------------------------------------- |
-| `--root` | Remove the issue's parent, making it a root issue. Mutually exclusive with `<new-parent-id>`. |
-
-##### Usage Examples
-
-- `mem move m-a1b2c3d4 m-f1e2d3c4`
-- `mem move m-a1b2c3d4 --root`
-
-##### Response Format
-
-**Success (stdout, exit 0):**
-
-```json
-{
-  "data": {
-    "id": "m-a1b2c3d4"
-  }
-}
-```
-
-**Error (stderr, exit non-zero):**
-
-```json
-{
-  "error": "DEPTH_EXCEEDED",
-  "message": "Moving m-a1b2c3d4 under m-f1e2d3c4 would result in a maximum depth of 4, exceeding the limit of 3"
-}
-```
-
-Error codes applicable to `mem move`:
-
-| Code                  | Trigger                                                                                                 |
-| --------------------- | ------------------------------------------------------------------------------------------------------- |
-| `VALIDATION_ERROR`    | Malformed issue ID (either the issue or the new parent)                                                 |
-| `REFERENCE_NOT_FOUND` | The issue or the new parent does not exist                                                              |
-| `NO_CHANGE`           | Issue already has the specified parent, or `--root` used on an issue that is already a root             |
-| `DEPTH_EXCEEDED`      | Moving the issue (and its subtree) would exceed the max hierarchy depth of 3                            |
-| `CYCLE_DETECTED`      | The new parent is a descendant of the issue being moved                                                 |
-| `MUTUAL_EXCLUSIVITY`  | The new parent ID appears in the issue's `blocked_by` or `related_to`                                   |
-| `INPUT_ERROR`         | `--root` provided together with a `<new-parent-id>`, or neither `--root` nor `<new-parent-id>` provided |
-| `NOT_INITIALIZED`     | `.mem/` directory not found; run `mem init` first                                                       |
-
-### Relationship Management
-
-#### `mem dep add <id> <blocker-id>`
-
-Add a blocking dependency to an issue. Appends `blocker-id` to the issue's `blocked_by` array and updates `updated_at`.
-
-- Both issues must exist.
-- An issue cannot block itself.
-- The blocker must not already be in the issue's `blocked_by` array.
-- Relational mutual exclusivity must hold: `blocker-id` must not appear in the issue's `parent_id` or `related_to`.
-- Adding the dependency must not create a blocking cycle (direct or transitive). For example, if B is already blocked by A, adding A blocked-by B creates the cycle A → B → A.
-
-##### Usage Examples
-
-- `mem dep add m-a1b2c3d4 m-b5a6c7d8`
-
-##### Response Format
-
-**Success (stdout, exit 0):**
-
-```json
-{
-  "data": {
-    "id": "m-a1b2c3d4"
-  }
-}
-```
-
-**Error (stderr, exit non-zero):**
-
-```json
-{
-  "error": "CYCLE_DETECTED",
-  "message": "Adding m-b5a6c7d8 as a blocker of m-a1b2c3d4 would create a blocking cycle: m-a1b2c3d4 → m-b5a6c7d8 → m-a1b2c3d4"
-}
-```
-
-Error codes applicable to `mem dep add`:
-
-| Code                  | Trigger                                                                   |
-| --------------------- | ------------------------------------------------------------------------- |
-| `VALIDATION_ERROR`    | Malformed issue ID (either the issue or the blocker)                      |
-| `REFERENCE_NOT_FOUND` | The issue or the blocker does not exist                                   |
-| `SELF_REFERENCE`      | The issue and blocker IDs are the same                                    |
-| `ALREADY_BLOCKED_BY`  | The blocker is already in the issue's `blocked_by` array                  |
-| `MUTUAL_EXCLUSIVITY`  | The blocker ID appears in the issue's `parent_id` or `related_to`         |
-| `CYCLE_DETECTED`      | Adding this dependency would create a direct or transitive blocking cycle |
-| `NOT_INITIALIZED`     | `.mem/` directory not found; run `mem init` first                         |
-
-#### `mem dep remove <id> <blocker-id>`
-
-Remove a blocking dependency from an issue. Removes `blocker-id` from the issue's `blocked_by` array and updates `updated_at`.
-
-- The issue must exist.
-- The `blocker-id` must be present in the issue's `blocked_by` array.
-
-##### Usage Examples
-
-- `mem dep remove m-a1b2c3d4 m-b5a6c7d8`
-
-##### Response Format
-
-**Success (stdout, exit 0):**
-
-```json
-{
-  "data": {
-    "id": "m-a1b2c3d4"
-  }
-}
-```
-
-**Error (stderr, exit non-zero):**
-
-```json
-{
-  "error": "NOT_BLOCKED_BY",
-  "message": "Issue m-a1b2c3d4 is not blocked by m-b5a6c7d8"
-}
-```
-
-Error codes applicable to `mem dep remove`:
-
-| Code                  | Trigger                                                         |
-| --------------------- | --------------------------------------------------------------- |
-| `VALIDATION_ERROR`    | Malformed issue ID (either the issue or the blocker)            |
-| `REFERENCE_NOT_FOUND` | The issue does not exist                                        |
-| `NOT_BLOCKED_BY`      | The blocker ID is not present in the issue's `blocked_by` array |
-| `NOT_INITIALIZED`     | `.mem/` directory not found; run `mem init` first               |
-
-#### `mem link <id> <related-id>`
-
-Add a relation between two issues. Appends `related-id` to the issue's `related_to` array and updates `updated_at`. By default, the relation is one-way (from `<id>` to `<related-id>`). Use `--bidirectional` to add the relation in both directions.
-
-- Both issues must exist.
-- An issue cannot be related to itself.
-- `related-id` must not already be in the issue's `related_to` array.
-- Relational mutual exclusivity must hold: `related-id` must not appear in the issue's `parent_id` or `blocked_by`.
-- When `--bidirectional` is specified, the reverse direction is also validated: `<id>` must not appear in `<related-id>`'s `parent_id` or `blocked_by`. If the reverse link already exists (i.e., `<id>` is already in `<related-id>`'s `related_to`), it is silently skipped — only the primary direction is required to be new. Both directions are validated upfront; if any validation fails, the entire command is rejected and nothing is written.
-
-##### Flags
-
-| Flag              | Description                                                                        |
-| ----------------- | ---------------------------------------------------------------------------------- |
-| `--bidirectional` | Add the relation in both directions. Both issues' `related_to` arrays are updated. |
-
-##### Usage Examples
-
-- `mem link m-a1b2c3d4 m-e5f6a7b8`
-- `mem link m-a1b2c3d4 m-e5f6a7b8 --bidirectional`
-
-##### Response Format
-
-**Success (stdout, exit 0):**
-
-```json
-{
-  "data": {
-    "id": "m-a1b2c3d4"
-  }
-}
-```
-
-**Error (stderr, exit non-zero):**
-
-```json
-{
-  "error": "MUTUAL_EXCLUSIVITY",
-  "message": "Cannot link m-a1b2c3d4 to m-e5f6a7b8: m-e5f6a7b8 already appears in blocked_by"
-}
-```
-
-Error codes applicable to `mem link`:
-
-| Code                  | Trigger                                                                                                                                                      |
-| --------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| `VALIDATION_ERROR`    | Malformed issue ID (either the issue or the related issue)                                                                                                   |
-| `REFERENCE_NOT_FOUND` | The issue or the related issue does not exist                                                                                                                |
-| `SELF_REFERENCE`      | The issue and related issue IDs are the same                                                                                                                 |
-| `ALREADY_LINKED`      | `related-id` is already in the issue's `related_to` array                                                                                                    |
-| `MUTUAL_EXCLUSIVITY`  | `related-id` appears in the issue's `parent_id` or `blocked_by` (or, when `--bidirectional`, `<id>` appears in `<related-id>`'s `parent_id` or `blocked_by`) |
-| `NOT_INITIALIZED`     | `.mem/` directory not found; run `mem init` first                                                                                                            |
-
-#### `mem unlink <id> <related-id>`
-
-Remove a relation between two issues. Removes `related-id` from the issue's `related_to` array and updates `updated_at`. Use `--bidirectional` to remove the relation in both directions.
-
-- The issue must exist.
-- `related-id` must be present in the issue's `related_to` array.
-- When `--bidirectional` is specified, the reverse direction (`<id>` in `<related-id>`'s `related_to`) is also removed if present. If the reverse link does not exist, it is silently skipped — only the primary direction is required to exist.
-
-##### Flags
-
-| Flag              | Description                                                                           |
-| ----------------- | ------------------------------------------------------------------------------------- |
-| `--bidirectional` | Remove the relation in both directions. Both issues' `related_to` arrays are updated. |
-
-##### Usage Examples
-
-- `mem unlink m-a1b2c3d4 m-e5f6a7b8`
-- `mem unlink m-a1b2c3d4 m-e5f6a7b8 --bidirectional`
-
-##### Response Format
-
-**Success (stdout, exit 0):**
-
-```json
-{
-  "data": {
-    "id": "m-a1b2c3d4"
-  }
-}
-```
-
-**Error (stderr, exit non-zero):**
-
-```json
-{
-  "error": "NOT_LINKED",
-  "message": "Issue m-a1b2c3d4 does not have m-e5f6a7b8 in its related_to"
-}
-```
-
-Error codes applicable to `mem unlink`:
-
-| Code                  | Trigger                                                       |
-| --------------------- | ------------------------------------------------------------- |
-| `VALIDATION_ERROR`    | Malformed issue ID (either the issue or the related issue)    |
-| `REFERENCE_NOT_FOUND` | The issue does not exist                                      |
-| `NOT_LINKED`          | `related-id` is not present in the issue's `related_to` array |
-| `NOT_INITIALIZED`     | `.mem/` directory not found; run `mem init` first             |
-
-### Labels
-
-#### `mem add label <id> <label>`
-
-Add a label to an issue. Appends a new entry to the issue's `labels` array and updates `updated_at`.
-
-- The label value is canonicalized to lowercase on write.
-- Duplicate detection uses the canonicalized form — adding `"Bug"` when `"bug"` already exists is rejected.
-- After insertion, the `labels` array is sorted alphabetically by canonicalized value.
-- Maximum 10 labels per issue. Maximum 50 characters per label.
-
-##### Usage Examples
-
-- `mem add label m-a1b2c3d4 backend`
-- `mem add label m-a1b2c3d4 "needs review"`
-
-##### Response Format
-
-**Success (stdout, exit 0):**
-
-```json
-{
-  "data": {
-    "id": "m-a1b2c3d4",
-    "label_id": "lb-5e6f"
-  }
-}
-```
-
-The response includes the generated array item ID for the new label entry, which can be used with `mem remove label` later.
-
-**Error (stderr, exit non-zero):**
-
-```json
-{
-  "error": "DUPLICATE_LABEL",
-  "message": "Issue m-a1b2c3d4 already has the label 'backend'"
-}
-```
-
-Error codes applicable to `mem add label`:
-
-| Code                  | Trigger                                                         |
-| --------------------- | --------------------------------------------------------------- |
-| `VALIDATION_ERROR`    | Malformed issue ID, or label is empty or exceeds 50 characters  |
-| `REFERENCE_NOT_FOUND` | No issue exists with the given ID                               |
-| `DUPLICATE_LABEL`     | The issue already has a label with the same canonicalized value |
-| `LIMIT_EXCEEDED`      | The issue already has 10 labels                                 |
-| `NOT_INITIALIZED`     | `.mem/` directory not found; run `mem init` first               |
-
-#### `mem remove label <id> <label-id>`
-
-Remove a label from an issue. Removes the entry with the matching array item ID from the issue's `labels` array and updates `updated_at`.
-
-##### Usage Examples
-
-- `mem remove label m-a1b2c3d4 lb-5e6f`
-
-##### Response Format
-
-**Success (stdout, exit 0):**
-
-```json
-{
-  "data": {
-    "id": "m-a1b2c3d4"
-  }
-}
-```
-
-**Error (stderr, exit non-zero):**
-
-```json
-{
-  "error": "ENTRY_NOT_FOUND",
-  "message": "No label with ID 'lb-5e6f' found on issue m-a1b2c3d4"
-}
-```
-
-Error codes applicable to `mem remove label`:
-
-| Code                  | Trigger                                              |
-| --------------------- | ---------------------------------------------------- |
-| `VALIDATION_ERROR`    | Malformed issue ID or label ID                       |
-| `REFERENCE_NOT_FOUND` | No issue exists with the given ID                    |
-| `ENTRY_NOT_FOUND`     | No label entry with the given ID exists on the issue |
-| `NOT_INITIALIZED`     | `.mem/` directory not found; run `mem init` first    |
-
-#### `mem list-labels`
-
-List all distinct labels in use across all issues, with usage counts. Labels are returned sorted alphabetically.
-
-##### Usage Examples
-
-- `mem list-labels`
-
-##### Response Format
-
-**Success (stdout, exit 0):**
+**Response:**
 
 ```json
 {
   "data": [
     { "label": "backend", "count": 5 },
     { "label": "bug", "count": 3 },
+    { "label": "feature", "count": 0 },
+    { "label": "frontend", "count": 0 },
     { "label": "security", "count": 2 }
   ]
 }
 ```
 
-When no labels exist across any issues, `data` is an empty array:
+Empty `data` array when no labels exist (unconfigured) or when the configured list is empty. Use `--open` to filter to labels that are used on open (i.e. not terminal) issues and epics.
+Use `--closed` to filter to labels that are used on closed (i.e. terminal) issues and epics. `--open` and `--closed` are mutually exclusive.
+
+---
+
+### Showing Entities
+
+#### `mem show issue <id>`
+
+Show the complete state of a single issue, including all schema fields.
+
+**Relationship flags (optional):**
+
+| Flag          | Description                                                         |
+| ------------- | ------------------------------------------------------------------- |
+| `--blockers`  | Include issues that block this issue (`blocked_by` references)      |
+| `--blocking`  | Include issues that this issue blocks (reverse `blocked_by` lookup) |
+| `--relations` | Include related issues (`related_to` references)                    |
+
+When no relationship flags are provided, only the issue itself is returned. Each flag adds a corresponding key to the response. Related issues use the same representation as `mem list issues`.
+
+**Response (with `--blockers`):**
 
 ```json
 {
-  "data": []
+  "data": {
+    "id": "is-a1b2c3d4",
+    "title": "Implement auth middleware",
+    "...": "...all issue fields...",
+    "blockers": [
+      {
+        "id": "is-b5a6c7d8",
+        "title": "Set up JWT keys",
+        "description": "Generate and store RS256 key pair",
+        "epic_id": "ep-7f3a9c01",
+        "status": "in_progress",
+        "priority": 1,
+        "counts": { "labels": 1, "notes": 0, "acceptance_criteria": 2 }
+      }
+    ]
+  }
 }
 ```
 
-**Error (stderr, exit non-zero):**
+#### `mem show epic <id>`
 
-Error codes applicable to `mem list-labels`:
+Show the complete state of an epic, including all schema fields and its derived `issue_summary`.
 
-| Code              | Trigger                                           |
-| ----------------- | ------------------------------------------------- |
-| `NOT_INITIALIZED` | `.mem/` directory not found; run `mem init` first |
+**Flags (optional):**
+
+| Flag       | Description                                                                 |
+| ---------- | --------------------------------------------------------------------------- |
+| `--issues` | Include the list of child issues (same representation as `mem list issues`) |
+
+**Response (with `--issues`):**
+
+```json
+{
+  "data": {
+    "id": "ep-7f3a9c01",
+    "title": "Auth overhaul",
+    "description": "Revamp the authentication system",
+    "labels": [],
+    "notes": [],
+    "created_at": "2026-02-20T14:30:00Z",
+    "issue_summary": {
+      "total": 2,
+      "by_status": { "backlog": 1, "closed": 1 },
+      "all_terminal": false
+    },
+    "issues": [
+      {
+        "id": "is-a1b2c3d4",
+        "title": "Implement auth middleware",
+        "description": "Add JWT validation",
+        "epic_id": "ep-7f3a9c01",
+        "status": "backlog",
+        "priority": 2,
+        "counts": { "labels": 2, "notes": 1, "acceptance_criteria": 2 }
+      },
+      {
+        "id": "is-e5f6a7b8",
+        "title": "Migrate session store",
+        "description": null,
+        "epic_id": "ep-7f3a9c01",
+        "status": "closed",
+        "priority": 3,
+        "counts": { "labels": 0, "notes": 0, "acceptance_criteria": 0 }
+      }
+    ]
+  }
+}
+```
+
+---
+
+### Deleting Entities
+
+#### `mem delete issue <id>`
+
+Hard-delete an issue. Any `blocked_by` or `related_to` references on other issues that pointed to the deleted issue are transparently cleaned up.
+
+**Response:**
+
+```json
+{ "success": true, "data": { "unlinked": ["is-e5f6a7b8"] } }
+```
+
+`unlinked` lists issues that had references to the deleted issue removed. Empty array if none.
+
+#### `mem delete epic <id>`
+
+Hard-delete an epic **and all of its child issues**. No `--force` required. Any `blocked_by` or `related_to` references on other issues that pointed to the deleted child issues are transparently cleaned up.
+
+**Response:**
+
+```json
+{
+  "success": true,
+  "data": {
+    "deleted_issues": ["is-a1b2c3d4", "is-b5a6c7d8"],
+    "unlinked": ["is-e5f6a7b8"]
+  }
+}
+```
+
+`deleted_issues` lists the child issues that were cascade-deleted. `unlinked` lists surviving issues that had references cleaned up. Both are empty arrays when nothing was affected.
+
+---
+
+### Field Mutations
+
+These commands update a single field on an entity and set `updated_at`. Unless otherwise noted, the success response is `{ "success": true }`.
+
+#### `mem set title <id> <title>`
+
+Set the title of an issue or epic.
+
+**Additional error codes:** `DUPLICATE_TITLE`.
+
+#### `mem set description <id> <description>`
+
+Set the description of an issue or epic.
+
+#### `mem set status <id> <status>`
+
+Set the status of an issue. This is the **sole** status mutation command — there is no `mem start`, `mem close`, or `mem reopen`.
+
+- The value must be a configured status name.
+- If `enforce_blockers` is active and the target status is in the enforcement list, the issue must have no unresolved blockers. There is no `--force` override.
+- Transitioning **to** a terminal status sets `closed_at` to the current timestamp.
+- Transitioning **from** a terminal status removes `closed_at`.
+- Setting status to its current value is rejected.
+
+**Additional error codes:** `NO_CHANGE`, `BLOCKED` — issue has unresolved blockers and the target status is in `enforce_blockers`.
+
+#### `mem set priority <id> <priority>`
+
+Set the priority of an issue. Value must be `0`–`4`.
+
+#### `mem move <id> <epic-id>`
+
+Assign an issue to an epic, or remove it from its current epic.
+
+```
+mem move is-a1b2c3d4 ep-7f3a9c01
+mem move is-a1b2c3d4 --unset
+```
+
+`--unset` removes the issue's `epic_id`, making it standalone. `--unset` and `<epic-id>` are mutually exclusive. Moving to the current epic, or `--unset` on a standalone issue, is rejected.
+
+**Additional error codes:** `NO_CHANGE`.
+
+---
+
+### Blockers
+
+Success response for both commands: `{ "success": true }`.
+
+#### `mem add blocker <id> <blocker-id>`
+
+Add a blocking dependency. Appends `blocker-id` to the issue's `blocked_by` and sets `updated_at`.
+
+- Both issues must exist. An issue cannot block itself.
+- Must not already be in `blocked_by`.
+- Must not create a blocking cycle (direct or transitive).
+- Mutual exclusivity: `blocker-id` must not appear in the issue's `related_to`.
+
+**Additional error codes:** `SELF_REFERENCE`, `ALREADY_EXISTS`, `CYCLE_DETECTED`, `MUTUAL_EXCLUSIVITY`.
+
+#### `mem remove blocker <id> <blocker-id>`
+
+Remove a blocking dependency. Removes `blocker-id` from the issue's `blocked_by` and sets `updated_at`.
+
+**Additional error codes:** `ENTRY_NOT_FOUND` — the blocker is not in the issue's `blocked_by`.
+
+---
+
+### Relations
+
+Success response for both commands: `{ "success": true }`.
+
+#### `mem add relation <id> <target-id>`
+
+Add a one-way reference from `<id>` to `<target-id>`. The target issue is unaware — nothing is written to its record.
+
+- Both issues must exist. An issue cannot reference itself.
+- Must not already be in `related_to`.
+- Mutual exclusivity: `target-id` must not appear in the issue's `blocked_by`.
+
+**Additional error codes:** `SELF_REFERENCE`, `ALREADY_EXISTS`, `MUTUAL_EXCLUSIVITY`.
+
+#### `mem remove relation <id> <target-id>`
+
+Remove a one-way reference. Removes `target-id` from the issue's `related_to` and sets `updated_at`.
+
+**Additional error codes:** `ENTRY_NOT_FOUND` — the target is not in the issue's `related_to`.
+
+---
+
+### Links
+
+Success response for both commands: `{ "success": true }`.
+
+#### `mem link <id-a> <id-b>`
+
+Add a bidirectional reference. Both issues' `related_to` arrays are updated.
+
+- Both issues must exist. Neither may reference itself.
+- Mutual exclusivity with `blocked_by` is enforced in both directions.
+- If the reverse link already exists (A is already in B's `related_to`), the reverse write is silently skipped — only the primary direction is required to be new.
+- Validated atomically: if any check fails, nothing is written.
+
+**Additional error codes:** `SELF_REFERENCE`, `ALREADY_EXISTS`, `MUTUAL_EXCLUSIVITY`.
+
+#### `mem unlink <id-a> <id-b>`
+
+Remove a bidirectional reference. Both issues' `related_to` arrays are updated. If the reverse entry doesn't exist, the reverse removal is silently skipped — only the primary direction is required to exist.
+
+**Additional error codes:** `ENTRY_NOT_FOUND` — `<id-b>` is not in `<id-a>`'s `related_to`.
+
+---
+
+### Labels
+
+#### `mem add label <id> <label>`
+
+Add a label to an issue or epic. Labels must be lowercase and contain no spaces; violations are rejected with `VALIDATION_ERROR`. Duplicates are rejected. The `labels` array is kept sorted alphabetically after insertion. Max 10 labels per entity, max 50 characters each.
+
+**Response:**
+
+```json
+{ "data": { "label_id": "lb-5e6f" } }
+```
+
+**Additional error codes:** `DUPLICATE_LABEL`, `LIMIT_EXCEEDED`.
+
+#### `mem remove label <id> <label-id>`
+
+Remove a label from an issue or epic by its sub-entity ID and set `updated_at`.
+
+**Response:** `{ "success": true }`
+
+**Additional error codes:** `ENTRY_NOT_FOUND`.
+
+---
 
 ### Acceptance Criteria
 
+Acceptance criteria exist on issues only (not epics).
+
 #### `mem add ac <id> <text>`
 
-Add an acceptance criterion to an issue. Appends a new entry to the issue's `acceptance_criteria` array and updates `updated_at`.
+Add an acceptance criterion. Max 15 per issue, max 300 characters each.
 
-- Maximum 15 acceptance criteria per issue.
-- Maximum 300 characters per entry.
-
-##### Usage Examples
-
-- `mem add ac m-a1b2c3d4 "All /api/* routes require a valid JWT"`
-- `mem add ac m-a1b2c3d4 "Expired tokens return 401"`
-
-##### Response Format
-
-**Success (stdout, exit 0):**
+**Response:**
 
 ```json
-{
-  "data": {
-    "id": "m-a1b2c3d4",
-    "ac_id": "ac-1a2b"
-  }
-}
+{ "data": { "ac_id": "ac-1a2b" } }
 ```
 
-The response includes the generated array item ID for the new acceptance criterion, which can be used with `mem remove ac` or `mem update ac` later.
-
-**Error (stderr, exit non-zero):**
-
-```json
-{
-  "error": "LIMIT_EXCEEDED",
-  "message": "Issue m-a1b2c3d4 already has 15 acceptance criteria (maximum)"
-}
-```
-
-Error codes applicable to `mem add ac`:
-
-| Code                  | Trigger                                                        |
-| --------------------- | -------------------------------------------------------------- |
-| `VALIDATION_ERROR`    | Malformed issue ID, or text is empty or exceeds 300 characters |
-| `REFERENCE_NOT_FOUND` | No issue exists with the given ID                              |
-| `LIMIT_EXCEEDED`      | The issue already has 15 acceptance criteria                   |
-| `NOT_INITIALIZED`     | `.mem/` directory not found; run `mem init` first              |
+**Additional error codes:** `LIMIT_EXCEEDED`.
 
 #### `mem remove ac <id> <ac-id>`
 
-Remove an acceptance criterion from an issue. Removes the entry with the matching array item ID from the issue's `acceptance_criteria` array and updates `updated_at`.
+Remove an acceptance criterion by its sub-entity ID and set `updated_at`.
 
-##### Usage Examples
+**Response:** `{ "success": true }`
 
-- `mem remove ac m-a1b2c3d4 ac-1a2b`
-
-##### Response Format
-
-**Success (stdout, exit 0):**
-
-```json
-{
-  "data": {
-    "id": "m-a1b2c3d4"
-  }
-}
-```
-
-**Error (stderr, exit non-zero):**
-
-```json
-{
-  "error": "ENTRY_NOT_FOUND",
-  "message": "No acceptance criterion with ID 'ac-1a2b' found on issue m-a1b2c3d4"
-}
-```
-
-Error codes applicable to `mem remove ac`:
-
-| Code                  | Trigger                                                       |
-| --------------------- | ------------------------------------------------------------- |
-| `VALIDATION_ERROR`    | Malformed issue ID or acceptance criterion ID                 |
-| `REFERENCE_NOT_FOUND` | No issue exists with the given ID                             |
-| `ENTRY_NOT_FOUND`     | No acceptance criterion with the given ID exists on the issue |
-| `NOT_INITIALIZED`     | `.mem/` directory not found; run `mem init` first             |
+**Additional error codes:** `ENTRY_NOT_FOUND`.
 
 #### `mem update ac <id> <ac-id> <new-text>`
 
-Update the text of an existing acceptance criterion. Replaces the value of the entry with the matching array item ID and updates `updated_at`.
+Replace the text of an existing acceptance criterion and set `updated_at`. Identical text is rejected.
 
-- Maximum 300 characters for the new text.
-- If the new text is identical to the current text, the command is rejected as a no-op.
+**Response:** `{ "success": true }`
 
-##### Usage Examples
+**Additional error codes:** `ENTRY_NOT_FOUND`, `NO_CHANGE`.
 
-- `mem update ac m-a1b2c3d4 ac-1a2b "All /api/* and /admin/* routes require a valid JWT"`
-
-##### Response Format
-
-**Success (stdout, exit 0):**
-
-```json
-{
-  "data": {
-    "id": "m-a1b2c3d4"
-  }
-}
-```
-
-**Error (stderr, exit non-zero):**
-
-```json
-{
-  "error": "ENTRY_NOT_FOUND",
-  "message": "No acceptance criterion with ID 'ac-1a2b' found on issue m-a1b2c3d4"
-}
-```
-
-Error codes applicable to `mem update ac`:
-
-| Code                  | Trigger                                                                              |
-| --------------------- | ------------------------------------------------------------------------------------ |
-| `VALIDATION_ERROR`    | Malformed issue ID or acceptance criterion ID, or text is empty or exceeds 300 chars |
-| `REFERENCE_NOT_FOUND` | No issue exists with the given ID                                                    |
-| `ENTRY_NOT_FOUND`     | No acceptance criterion with the given ID exists on the issue                        |
-| `NO_CHANGE`           | The new text is identical to the current text                                        |
-| `NOT_INITIALIZED`     | `.mem/` directory not found; run `mem init` first                                    |
+---
 
 ### Notes
 
+Notes exist on both issues and epics.
+
 #### `mem add note <id> <text>`
 
-Add a note to an issue. Appends a new entry to the issue's `notes` array and updates `updated_at`.
+Add a note. Max 30 per entity, max 500 characters each.
 
-- Maximum 30 notes per issue.
-- Maximum 500 characters per entry.
-
-##### Usage Examples
-
-- `mem add note m-a1b2c3d4 "Consider using jose library for JWT handling"`
-- `mem add note m-a1b2c3d4 "Discussed with team — agreed to use RS256 signing"`
-
-##### Response Format
-
-**Success (stdout, exit 0):**
+**Response:**
 
 ```json
-{
-  "data": {
-    "id": "m-a1b2c3d4",
-    "note_id": "nt-9c0d"
-  }
-}
+{ "data": { "note_id": "nt-9c0d" } }
 ```
 
-The response includes the generated array item ID for the new note, which can be used with `mem remove note` or `mem update note` later.
-
-**Error (stderr, exit non-zero):**
-
-```json
-{
-  "error": "LIMIT_EXCEEDED",
-  "message": "Issue m-a1b2c3d4 already has 30 notes (maximum)"
-}
-```
-
-Error codes applicable to `mem add note`:
-
-| Code                  | Trigger                                                        |
-| --------------------- | -------------------------------------------------------------- |
-| `VALIDATION_ERROR`    | Malformed issue ID, or text is empty or exceeds 500 characters |
-| `REFERENCE_NOT_FOUND` | No issue exists with the given ID                              |
-| `LIMIT_EXCEEDED`      | The issue already has 30 notes                                 |
-| `NOT_INITIALIZED`     | `.mem/` directory not found; run `mem init` first              |
+**Additional error codes:** `LIMIT_EXCEEDED`.
 
 #### `mem remove note <id> <note-id>`
 
-Remove a note from an issue. Removes the entry with the matching array item ID from the issue's `notes` array and updates `updated_at`.
+Remove a note by its sub-entity ID and set `updated_at`.
 
-##### Usage Examples
+**Response:** `{ "success": true }`
 
-- `mem remove note m-a1b2c3d4 nt-9c0d`
-
-##### Response Format
-
-**Success (stdout, exit 0):**
-
-```json
-{
-  "data": {
-    "id": "m-a1b2c3d4"
-  }
-}
-```
-
-**Error (stderr, exit non-zero):**
-
-```json
-{
-  "error": "ENTRY_NOT_FOUND",
-  "message": "No note with ID 'nt-9c0d' found on issue m-a1b2c3d4"
-}
-```
-
-Error codes applicable to `mem remove note`:
-
-| Code                  | Trigger                                           |
-| --------------------- | ------------------------------------------------- |
-| `VALIDATION_ERROR`    | Malformed issue ID or note ID                     |
-| `REFERENCE_NOT_FOUND` | No issue exists with the given ID                 |
-| `ENTRY_NOT_FOUND`     | No note with the given ID exists on the issue     |
-| `NOT_INITIALIZED`     | `.mem/` directory not found; run `mem init` first |
+**Additional error codes:** `ENTRY_NOT_FOUND`.
 
 #### `mem update note <id> <note-id> <new-text>`
 
-Update the text of an existing note. Replaces the value of the entry with the matching array item ID and updates `updated_at`.
+Replace the text of an existing note and set `updated_at`. Identical text is rejected.
 
-- Maximum 500 characters for the new text.
-- If the new text is identical to the current text, the command is rejected as a no-op.
+**Response:** `{ "success": true }`
 
-##### Usage Examples
+**Additional error codes:** `ENTRY_NOT_FOUND`, `NO_CHANGE`.
 
-- `mem update note m-a1b2c3d4 nt-9c0d "Use jose library for JWT — confirmed it supports RS256 and EdDSA"`
-
-##### Response Format
-
-**Success (stdout, exit 0):**
-
-```json
-{
-  "data": {
-    "id": "m-a1b2c3d4"
-  }
-}
-```
-
-**Error (stderr, exit non-zero):**
-
-```json
-{
-  "error": "ENTRY_NOT_FOUND",
-  "message": "No note with ID 'nt-9c0d' found on issue m-a1b2c3d4"
-}
-```
-
-Error codes applicable to `mem update note`:
-
-| Code                  | Trigger                                                                   |
-| --------------------- | ------------------------------------------------------------------------- |
-| `VALIDATION_ERROR`    | Malformed issue ID or note ID, or text is empty or exceeds 500 characters |
-| `REFERENCE_NOT_FOUND` | No issue exists with the given ID                                         |
-| `ENTRY_NOT_FOUND`     | No note with the given ID exists on the issue                             |
-| `NO_CHANGE`           | The new text is identical to the current text                             |
-| `NOT_INITIALIZED`     | `.mem/` directory not found; run `mem init` first                         |
+---
 
 ### Querying & Analysis
 
-#### `mem ready`
-
-Output all issues that are ready to be worked on.
-
-An issue is considered **ready** if all of the following are true:
-
-1. Its status is `open`.
-2. It has no open direct blockers — every issue in its `blocked_by` list (if any) has `status === "closed"`.
-3. None of its open ancestors are directly blocked — walking up the `parent_id` chain, every ancestor whose status is `open` or `in_progress` must also satisfy condition 2.
-
-##### Flags
-
-**Sorting:**
-
-| Flag             | Description                                                              |
-| ---------------- | ------------------------------------------------------------------------ |
-| `--sort <field>` | Sort by field: `created_at`, `updated_at`, `priority`, `status`, `title` |
-| `--asc`          | Sort ascending                                                           |
-| `--desc`         | Sort descending                                                          |
-
-Default sort is `priority` ascending (critical first). `--asc` and `--desc` are mutually exclusive; if neither is provided, the direction falls back to the default for the chosen sort field: `priority` defaults ascending (critical first), all others default descending.
-
-**Limiting:**
-
-| Flag          | Description                |
-| ------------- | -------------------------- |
-| `--limit <n>` | Return at most `n` results |
-
-No default limit — all ready issues are returned unless `--limit` is specified.
-
-**Output level:**
-
-| Flag        | Fields included                                              |
-| ----------- | ------------------------------------------------------------ |
-| _(none)_    | `id`, `title`, `description`                                 |
-| `--compact` | `id`, `title`                                                |
-| `--verbose` | `id`, `title`, `description`, `notes`, `acceptance_criteria` |
-
-`--compact` and `--verbose` are mutually exclusive.
-
-##### Usage Examples
-
-- `mem ready`
-- `mem ready --sort priority`
-- `mem ready --limit 5 --compact`
-- `mem ready --verbose`
-
-##### Response Format
-
-**Success (stdout, exit 0):**
-
-Default output level:
-
-```json
-{
-  "data": [
-    {
-      "id": "m-a1b2c3d4",
-      "title": "Implement auth middleware",
-      "description": "Add JWT validation to all protected routes"
-    },
-    {
-      "id": "m-e5f6a7b8",
-      "title": "Fix login redirect loop",
-      "description": null
-    }
-  ]
-}
-```
-
-When no issues are ready, `data` is an empty array:
-
-```json
-{
-  "data": []
-}
-```
-
-**Error (stderr, exit non-zero):**
-
-```json
-{
-  "error": "VALIDATION_ERROR",
-  "message": "Invalid sort field: 'name'. Must be one of: created_at, updated_at, priority, status, title"
-}
-```
-
-Error codes applicable to `mem ready`:
-
-| Code               | Trigger                                                                           |
-| ------------------ | --------------------------------------------------------------------------------- |
-| `VALIDATION_ERROR` | Invalid flag value (bad sort field, non-positive limit)                           |
-| `INPUT_ERROR`      | Mutually exclusive flags combined (`--compact` + `--verbose`, `--asc` + `--desc`) |
-| `NOT_INITIALIZED`  | `.mem/` directory not found; run `mem init` first                                 |
-
-#### `mem blocked`
-
-Output all issues that are currently directly blocked.
-
-An issue is considered **blocked** if both of the following are true:
-
-1. Its status is `open`.
-2. It has at least one direct blocker whose status is **not** `closed` — i.e., at least one issue in its `blocked_by` list has `status === "open"` or `status === "in_progress"`.
-
-Only directly blocked issues are returned. An issue that is transitively blocked (e.g., its blocker is itself blocked, but the blocker's status is not `closed`) is not included unless the issue also has its own non-closed direct blocker.
-
-##### Flags
-
-**Sorting:**
-
-| Flag             | Description                                                              |
-| ---------------- | ------------------------------------------------------------------------ |
-| `--sort <field>` | Sort by field: `created_at`, `updated_at`, `priority`, `status`, `title` |
-| `--asc`          | Sort ascending                                                           |
-| `--desc`         | Sort descending                                                          |
-
-Default sort is `priority` ascending (critical first). `--asc` and `--desc` are mutually exclusive; if neither is provided, the direction falls back to the default for the chosen sort field: `priority` defaults ascending (critical first), all others default descending.
-
-**Limiting:**
-
-| Flag          | Description                |
-| ------------- | -------------------------- |
-| `--limit <n>` | Return at most `n` results |
-
-No default limit — all blocked issues are returned unless `--limit` is specified.
-
-**Output level:**
-
-| Flag        | Fields included                                                          |
-| ----------- | ------------------------------------------------------------------------ |
-| _(none)_    | `id`, `title`, `description`, `blockers`                                 |
-| `--compact` | `id`, `title`, `blockers`                                                |
-| `--verbose` | `id`, `title`, `description`, `notes`, `acceptance_criteria`, `blockers` |
-
-`--compact` and `--verbose` are mutually exclusive.
-
-The `blockers` key is always present on each result and lists the non-closed direct blockers using a summary representation (`id`, `title`, `status`, `priority`). This tells the caller exactly which issues need to be resolved to unblock the issue.
-
-##### Usage Examples
-
-- `mem blocked`
-- `mem blocked --sort priority`
-- `mem blocked --limit 5 --compact`
-- `mem blocked --verbose`
-
-##### Response Format
-
-**Success (stdout, exit 0):**
-
-Default output level:
-
-```json
-{
-  "data": [
-    {
-      "id": "m-a1b2c3d4",
-      "title": "Implement auth middleware",
-      "description": "Add JWT validation to all protected routes",
-      "blocked_by": ["m-b5a6c7d8"]
-    },
-    {
-      "id": "m-e5f6a7b8",
-      "title": "Deploy to staging",
-      "description": null,
-      "blocked_by": ["m-d3e4f5a6"]
-    }
-  ]
-}
-```
-
-When no issues are blocked, `data` is an empty array:
-
-```json
-{
-  "data": []
-}
-```
-
-**Error (stderr, exit non-zero):**
-
-```json
-{
-  "error": "VALIDATION_ERROR",
-  "message": "Invalid sort field: 'name'. Must be one of: created_at, updated_at, priority, status, title"
-}
-```
-
-Error codes applicable to `mem blocked`:
-
-| Code               | Trigger                                                                           |
-| ------------------ | --------------------------------------------------------------------------------- |
-| `VALIDATION_ERROR` | Invalid flag value (bad sort field, non-positive limit)                           |
-| `INPUT_ERROR`      | Mutually exclusive flags combined (`--compact` + `--verbose`, `--asc` + `--desc`) |
-| `NOT_INITIALIZED`  | `.mem/` directory not found; run `mem init` first                                 |
-
 #### `mem stats`
 
-Output aggregate statistics about the issue tracker. Provides a high-level snapshot of the current state — useful for agents orienting themselves at the start of a session or for humans doing a quick health check.
+Aggregate statistics about the database. No flags.
 
-No flags. The output shape is fixed.
-
-##### Usage Examples
-
-- `mem stats`
-
-##### Response Format
-
-**Success (stdout, exit 0):**
+**Response:**
 
 ```json
 {
   "data": {
-    "total": 24,
-    "by_status": {
-      "open": 14,
-      "in_progress": 3,
-      "closed": 7
+    "issues": {
+      "total": 24,
+      "by_status": { "backlog": 8, "in_progress": 3, "closed": 13 }
     },
-    "by_priority": {
-      "0": 1,
-      "1": 4,
-      "2": 8,
-      "3": 6,
-      "4": 5
-    },
-    "blocked": 3,
-    "ready": 9,
-    "root": 6,
-    "leaf": 18
+    "epics": {
+      "total": 4,
+      "all_terminal": 1
+    }
   }
 }
 ```
 
-| Field         | Description                                                                                        |
-| ------------- | -------------------------------------------------------------------------------------------------- |
-| `total`       | Total number of issues                                                                             |
-| `by_status`   | Count per status value. All three keys are always present, even if the count is 0.                 |
-| `by_priority` | Count per priority level (0–4). All five keys are always present, even if the count is 0.          |
-| `blocked`     | Number of open issues with at least one non-closed direct blocker (same criteria as `mem blocked`) |
-| `ready`       | Number of issues that satisfy the readiness criteria (same criteria as `mem ready`)                |
-| `root`        | Number of issues with no `parent_id`                                                               |
-| `leaf`        | Number of issues with no children                                                                  |
-
-When no issues exist, all counts are 0.
-
-**Error (stderr, exit non-zero):**
-
-Error codes applicable to `mem stats`:
-
-| Code              | Trigger                                           |
-| ----------------- | ------------------------------------------------- |
-| `NOT_INITIALIZED` | `.mem/` directory not found; run `mem init` first |
+| Field                | Description                                                               |
+| -------------------- | ------------------------------------------------------------------------- |
+| `issues.total`       | Total number of issues                                                    |
+| `issues.by_status`   | Count per configured status. All configured statuses are present as keys. |
+| `epics.total`        | Total number of epics                                                     |
+| `epics.all_terminal` | Number of epics whose `all_terminal` is `true`                            |
 
 #### `mem search <query>`
 
-Full-text search across issues. Matches `<query>` as a case-insensitive substring against issue text fields. Returns issues where at least one searched field contains the query.
+Full-text case-insensitive substring search across issues. By default, all text fields are searched: `title`, `description`, `notes` (values), and `acceptance_criteria` (values).
 
-By default, all text fields are searched: `title`, `description`, `notes` (values), and `acceptance_criteria` (values). Use `--field` to restrict the search to specific fields.
+| Flag              | Description                                                                                            |
+| ----------------- | ------------------------------------------------------------------------------------------------------ |
+| `--field <field>` | Restrict to specific fields (repeatable, ORed): `title`, `description`, `notes`, `acceptance_criteria` |
 
-##### Flags
+Supports the same filter, sort, and limit flags as `mem list issues`. Filters are ANDed with the text match.
 
-**Field restriction:**
-
-| Flag              | Description                                                                                                                                                                 |
-| ----------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `--field <field>` | Restrict search to specific field(s): `title`, `description`, `notes`, `acceptance_criteria`. Repeatable; multiple `--field` flags are ORed (match in any specified field). |
-
-**Filtering:**
-
-| Flag                 | Description                                        |
-| -------------------- | -------------------------------------------------- |
-| `--status <value>`   | Filter by status (`open`, `in_progress`, `closed`) |
-| `--priority <value>` | Filter by priority (`0`–`4`)                       |
-| `--label <label>`    | Filter to issues carrying this label               |
-
-Filters are ANDed with the text match — an issue must match the query _and_ all specified filters. Repeating the same filter flag (e.g. `--label bug --label ux`) ORs within that flag, consistent with `mem list`.
-
-**Sorting:**
-
-| Flag             | Description                                                              |
-| ---------------- | ------------------------------------------------------------------------ |
-| `--sort <field>` | Sort by field: `created_at`, `updated_at`, `priority`, `status`, `title` |
-| `--asc`          | Sort ascending                                                           |
-| `--desc`         | Sort descending                                                          |
-
-Default sort is `created_at` descending (newest first). `--asc` and `--desc` are mutually exclusive; if neither is provided, the direction falls back to the default for the chosen sort field: `priority` defaults ascending (critical first), all others default descending.
-
-**Limiting:**
-
-| Flag          | Description                |
-| ------------- | -------------------------- |
-| `--limit <n>` | Return at most `n` results |
-
-No default limit — all matching issues are returned unless `--limit` is specified.
-
-**Output level:**
-
-| Flag        | Fields included                                              |
-| ----------- | ------------------------------------------------------------ |
-| _(none)_    | `id`, `title`, `description`                                 |
-| `--compact` | `id`, `title`                                                |
-| `--verbose` | `id`, `title`, `description`, `notes`, `acceptance_criteria` |
-
-`--compact` and `--verbose` are mutually exclusive.
-
-##### Usage Examples
-
-- `mem search "auth middleware"`
-- `mem search "JWT" --field title --field description`
-- `mem search "validation" --status open --limit 5`
-- `mem search "security" --label backend --verbose`
-- `mem search "deploy" --sort priority --compact`
-
-##### Response Format
-
-**Success (stdout, exit 0):**
-
-Default output level:
-
-```json
-{
-  "data": [
-    {
-      "id": "m-a1b2c3d4",
-      "title": "Implement auth middleware",
-      "description": "Add JWT validation to all protected routes"
-    },
-    {
-      "id": "m-e5f6a7b8",
-      "title": "Fix JWT expiration handling",
-      "description": null
-    }
-  ]
-}
-```
-
-When no issues match, `data` is an empty array:
-
-```json
-{
-  "data": []
-}
-```
-
-**Error (stderr, exit non-zero):**
-
-```json
-{
-  "error": "VALIDATION_ERROR",
-  "message": "Invalid --field value: 'labels'. Must be one of: title, description, notes, acceptance_criteria"
-}
-```
-
-Error codes applicable to `mem search`:
-
-| Code               | Trigger                                                                                                                            |
-| ------------------ | ---------------------------------------------------------------------------------------------------------------------------------- |
-| `VALIDATION_ERROR` | Empty query, invalid `--field` value, invalid filter value (bad status, priority out of range, non-positive limit, bad sort field) |
-| `INPUT_ERROR`      | Mutually exclusive flags combined (`--compact` + `--verbose`, `--asc` + `--desc`)                                                  |
-| `NOT_INITIALIZED`  | `.mem/` directory not found; run `mem init` first                                                                                  |
+**Response:** Same shape as `mem list issues`.
 
 #### `mem count`
 
-Output the number of issues matching the given filter criteria. Supports the same filter flags as `mem list`. When no filters are provided, returns the total count of all issues.
+Count issues matching filter criteria. Supports the same filter flags as `mem list issues`. When no filters are provided, returns the total count of all issues.
 
-##### Flags
-
-**Filtering:**
-
-| Flag                 | Description                                                              |
-| -------------------- | ------------------------------------------------------------------------ |
-| `--status <value>`   | Filter by status (`open`, `in_progress`, `closed`)                       |
-| `--priority <value>` | Filter by priority (`0`–`4`)                                             |
-| `--label <label>`    | Filter to issues carrying this label                                     |
-| `--root`             | Filter to root issues only (no `parent_id`)                              |
-| `--leaf`             | Filter to leaf issues only (no children, mutually exclusive with --root) |
-| `--blocked`          | Filter to blocked issues (same criteria as `mem blocked`)                |
-| `--ready`            | Filter to ready issues (same criteria as `mem ready`)                    |
-
-Multiple filters may be combined in a single invocation; they are ANDed together. Repeating the same flag (e.g. `--label bug --label ux`) is allowed where it makes sense and ORs within that flag. `--root` and `--leaf` are mutually exclusive. `--blocked` and `--ready` are mutually exclusive.
-
-##### Usage Examples
-
-- `mem count`
-- `mem count --status open`
-- `mem count --status open --priority 0`
-- `mem count --label bug`
-- `mem count --root`
-- `mem count --blocked`
-- `mem count --ready --label backend`
-
-##### Response Format
-
-**Success (stdout, exit 0):**
+**Response:**
 
 ```json
-{
-  "data": {
-    "count": 14
-  }
-}
+{ "data": { "count": 14 } }
 ```
-
-When no issues match, `count` is 0.
-
-**Error (stderr, exit non-zero):**
-
-```json
-{
-  "error": "VALIDATION_ERROR",
-  "message": "Invalid status value: 'pending'. Must be one of: open, in_progress, closed"
-}
-```
-
-Error codes applicable to `mem count`:
-
-| Code               | Trigger                                                                          |
-| ------------------ | -------------------------------------------------------------------------------- |
-| `VALIDATION_ERROR` | Invalid flag value (bad status, priority out of range)                           |
-| `INPUT_ERROR`      | Mutually exclusive flags combined (`--root` + `--leaf`, `--blocked` + `--ready`) |
-| `NOT_INITIALIZED`  | `.mem/` directory not found; run `mem init` first                                |
 
 #### `mem possible-dupes`
 
-Use Jaccard similarity as a first pass at identifying potential duplicate issues. Output the list. The coding agent can then decide for itself whether any are actual duplicates and close or delete them accordingly.
+Identify potential duplicate issues using similarity analysis (e.g., Jaccard similarity on tokenized titles and descriptions). Outputs candidate pairs for the agent or user to review.
 
-> **Open:** The specific similarity implementation details are undecided.
-
----
-
-## Invariants
-
-The following is a non-exhaustive list of invariants that must be enforced regardless of which command is used. Sugar commands (e.g., `close`) and their underlying equivalents (e.g., `set status closed`) must go through the same validation paths.
-
-1. **Relational mutual exclusivity.** A given issue ID may appear in at most one relational field (`parent_id`, `blocked_by`, or `related_to`) for any single issue.
-2. **Max hierarchy depth of 3.** No parent chain may exceed three levels.
-3. **Closed-field co-occurrence.** `closed_at` is present only when `status === "closed"`.
-4. **Label canonicalization.** Labels are deduped and sorted on every write.
-5. **Updated timestamp.** `updated_at` is absent at creation and required after any mutation.
-6. **Child-aware closing.** An issue with open children cannot be closed without `--force`.
-7. **Issue Schema Enforcement.** All issues must adhere to the schema defined in the `Issue` type.
+> **Open:** The specific similarity implementation and thresholds are undecided.
 
 ---
 
-## Distribution
+### Tabled
 
-- **Language/Runtime:** TypeScript, targeting Node.js.
-- **Testing:** [Vitest](https://vitest.dev/)
-- **Linting:** [ESLint](https://eslint.org/)
-- **Formatting:** [Prettier](https://prettier.io/)
-- **CI/CD:** [GitHub Actions](https://docs.github.com/en/actions)
-- **Package:** Distributed as an npm package (e.g., `npm install -g mem-cli` or `npx mem-cli`).
-- **Future consideration:** Switch to Bun for distribution as a single executable binary.
+The following commands are tabled for future consideration. They were defined in V1 in terms of hardcoded statuses (`open`, `in_progress`, `closed`) and need rethinking to work with configurable statuses. They may be resurrected as config-aware queries in the future.
 
----
+#### `mem ready`
 
-## Open Questions
+Would output issues that are ready to be worked on — not blocked, in a non-terminal status, with all blockers resolved. Requires a config-aware definition of "ready."
 
-The following items have been explicitly identified as needing further design work.
+#### `mem blocked`
 
-### Closing Issues with Open Blockers
-
-Should an issue with open blockers be allowed to close? This could lead to inconsistencies where a closed issue appears to depend on still-open blockers.
-
-Options raised:
-
-- Require a `--force` flag to close an issue with open blockers.
-- Allow closing freely, but disallow transitioning from `open` to `in_progress` if blockers are open.
-
-### `mem doctor` — Validation Suite
-
-Undecided. Candidates discussed:
-
-- Schema validation (every line matches the Issue type).
-- Referential integrity (all referenced IDs exist).
-- Depth check (no parent chain exceeds max depth).
-- Duplicate ID detection.
-- Invariant checks (e.g., `closed_at` ↔ `status` co-occurrence, relational mutual exclusivity).
-- Orphan detection (children whose parents were hard-deleted).
-- Cycle detection (circular parent chains or blocking loops).
+Would output issues that are currently blocked — have at least one unresolved blocker. Requires a config-aware definition of which statuses are relevant.

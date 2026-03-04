@@ -1,5 +1,3 @@
-### Notes
-
 **Output stream policy: strict non-mixing.**
 
 Each `mem` invocation writes to exactly one stream — never both. On success or partial success, the full structured response goes to stdout and stderr is silent (exit 0). On outright failure, the structured error goes to stderr and stdout is silent (exit non-zero). Warnings, if emitted, are folded into the stdout response as structured data, not sent to stderr.

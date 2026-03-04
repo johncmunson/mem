@@ -8,3 +8,4 @@
 - Support for label whitelists, custom issue types
 - Interactive CLI mode / guided wizard mode (for humans)
 - `--help` flag for agent discoverability
+- stealth mode (for when a single developer wants to use mem but the rest of the team doesn't)
