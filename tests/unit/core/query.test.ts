@@ -1,5 +1,11 @@
 import { describe, it, expect } from "vitest"
-import { toListItem, sortIssues, computeIssueSummary, toEpicListItem, sortEpics } from "../../../src/core/query.js"
+import {
+  toListItem,
+  sortIssues,
+  computeIssueSummary,
+  toEpicListItem,
+  sortEpics,
+} from "../../../src/core/query.js"
 import type { Config, Epic, Issue } from "../../../src/schema/types.js"
 
 function makeIssue(overrides: Partial<Issue> = {}): Issue {
@@ -46,7 +52,10 @@ describe("toListItem", () => {
     const issue = makeIssue({
       description: "Details",
       epic_id: "ep-1234",
-      labels: [{ id: "lb-1", value: "bug" }, { id: "lb-2", value: "frontend" }],
+      labels: [
+        { id: "lb-1", value: "bug" },
+        { id: "lb-2", value: "frontend" },
+      ],
       notes: [{ id: "nt-1", value: "note" }],
       acceptance_criteria: [
         { id: "ac-1", value: "criterion 1" },
@@ -93,7 +102,11 @@ describe("sortIssues", () => {
     ]
 
     const sorted = sortIssues(issues, "status", "asc", config)
-    expect(sorted.map((i) => i.id)).toEqual(["is-backlog", "is-inprog", "is-review"])
+    expect(sorted.map((i) => i.id)).toEqual([
+      "is-backlog",
+      "is-inprog",
+      "is-review",
+    ])
   })
 
   it("sorts by title descending", () => {
@@ -178,7 +191,9 @@ describe("computeIssueSummary", () => {
       statuses: [{ name: "todo" }, { name: "doing" }, { name: "done" }],
     }
     const issues = [makeIssue({ id: "is-1", status: "done" })]
-    expect(computeIssueSummary(issues, noTerminalConfig).all_terminal).toBe(true)
+    expect(computeIssueSummary(issues, noTerminalConfig).all_terminal).toBe(
+      true,
+    )
   })
 })
 

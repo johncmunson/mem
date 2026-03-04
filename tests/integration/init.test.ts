@@ -111,10 +111,7 @@ describe("mem init", () => {
     expect(result.exitCode).toBe(0)
 
     // issues.jsonl should be created
-    const issuesContent = await readFile(
-      join(memDir, "issues.jsonl"),
-      "utf-8",
-    )
+    const issuesContent = await readFile(join(memDir, "issues.jsonl"), "utf-8")
     expect(issuesContent).toBe("")
 
     // config.json should be untouched

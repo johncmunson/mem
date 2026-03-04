@@ -100,7 +100,10 @@ export async function loadConfig(cwd: string): Promise<Config> {
     raw = await readFile(configPath, "utf-8")
   } catch (err) {
     if ((err as NodeJS.ErrnoException).code === "ENOENT") {
-      throw new MemError("NOT_INITIALIZED", ".mem/ not found; run mem init first")
+      throw new MemError(
+        "NOT_INITIALIZED",
+        ".mem/ not found; run mem init first",
+      )
     }
     throw err
   }

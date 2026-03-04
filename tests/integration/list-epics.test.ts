@@ -43,7 +43,14 @@ describe("mem list epics", () => {
 
   it("returns epic with correct shape and empty issue_summary", async () => {
     await runMem(
-      ["create", "epic", "--title", "Auth overhaul", "--description", "Revamp auth"],
+      [
+        "create",
+        "epic",
+        "--title",
+        "Auth overhaul",
+        "--description",
+        "Revamp auth",
+      ],
       testDir,
     )
 
@@ -72,15 +79,42 @@ describe("mem list epics", () => {
     const epicId = getEpicId(epicResult.stdout)
 
     await runMem(
-      ["create", "issue", "--title", "Issue A", "--epic", epicId, "--status", "backlog"],
+      [
+        "create",
+        "issue",
+        "--title",
+        "Issue A",
+        "--epic",
+        epicId,
+        "--status",
+        "backlog",
+      ],
       testDir,
     )
     await runMem(
-      ["create", "issue", "--title", "Issue B", "--epic", epicId, "--status", "in_progress"],
+      [
+        "create",
+        "issue",
+        "--title",
+        "Issue B",
+        "--epic",
+        epicId,
+        "--status",
+        "in_progress",
+      ],
       testDir,
     )
     await runMem(
-      ["create", "issue", "--title", "Issue C", "--epic", epicId, "--status", "backlog"],
+      [
+        "create",
+        "issue",
+        "--title",
+        "Issue C",
+        "--epic",
+        epicId,
+        "--status",
+        "backlog",
+      ],
       testDir,
     )
 
@@ -90,7 +124,10 @@ describe("mem list epics", () => {
     const output = JSON.parse(result.stdout) as { data: EpicListItem[] }
     const item = output.data.at(0)
     expect(item?.issue_summary.total).toBe(3)
-    expect(item?.issue_summary.by_status).toEqual({ backlog: 2, in_progress: 1 })
+    expect(item?.issue_summary.by_status).toEqual({
+      backlog: 2,
+      in_progress: 1,
+    })
     expect(item?.issue_summary.all_terminal).toBe(false)
   })
 
@@ -102,11 +139,29 @@ describe("mem list epics", () => {
     const epicId = getEpicId(epicResult.stdout)
 
     await runMem(
-      ["create", "issue", "--title", "Done issue", "--epic", epicId, "--status", "closed"],
+      [
+        "create",
+        "issue",
+        "--title",
+        "Done issue",
+        "--epic",
+        epicId,
+        "--status",
+        "closed",
+      ],
       testDir,
     )
     await runMem(
-      ["create", "issue", "--title", "Wont fix", "--epic", epicId, "--status", "wont_fix"],
+      [
+        "create",
+        "issue",
+        "--title",
+        "Wont fix",
+        "--epic",
+        epicId,
+        "--status",
+        "wont_fix",
+      ],
       testDir,
     )
 
@@ -130,10 +185,7 @@ describe("mem list epics", () => {
       ["create", "issue", "--title", "In epic", "--epic", epicId],
       testDir,
     )
-    await runMem(
-      ["create", "issue", "--title", "Standalone"],
-      testDir,
-    )
+    await runMem(["create", "issue", "--title", "Standalone"], testDir)
 
     const result = await runMem(["list", "epics"], testDir)
 
@@ -189,7 +241,16 @@ describe("mem list epics", () => {
     )
     const epic2Id = getEpicId(epic2Result.stdout)
     await runMem(
-      ["create", "issue", "--title", "WIP", "--epic", epic2Id, "--status", "in_progress"],
+      [
+        "create",
+        "issue",
+        "--title",
+        "WIP",
+        "--epic",
+        epic2Id,
+        "--status",
+        "in_progress",
+      ],
       testDir,
     )
 
@@ -200,7 +261,16 @@ describe("mem list epics", () => {
     )
     const epic3Id = getEpicId(epic3Result.stdout)
     await runMem(
-      ["create", "issue", "--title", "Done", "--epic", epic3Id, "--status", "closed"],
+      [
+        "create",
+        "issue",
+        "--title",
+        "Done",
+        "--epic",
+        epic3Id,
+        "--status",
+        "closed",
+      ],
       testDir,
     )
 
@@ -224,7 +294,16 @@ describe("mem list epics", () => {
     )
     const epic2Id = getEpicId(epic2Result.stdout)
     await runMem(
-      ["create", "issue", "--title", "WIP", "--epic", epic2Id, "--status", "in_progress"],
+      [
+        "create",
+        "issue",
+        "--title",
+        "WIP",
+        "--epic",
+        epic2Id,
+        "--status",
+        "in_progress",
+      ],
       testDir,
     )
 
@@ -235,7 +314,16 @@ describe("mem list epics", () => {
     )
     const epic3Id = getEpicId(epic3Result.stdout)
     await runMem(
-      ["create", "issue", "--title", "Done", "--epic", epic3Id, "--status", "closed"],
+      [
+        "create",
+        "issue",
+        "--title",
+        "Done",
+        "--epic",
+        epic3Id,
+        "--status",
+        "closed",
+      ],
       testDir,
     )
 
@@ -258,7 +346,11 @@ describe("mem list epics", () => {
 
     expect(result.exitCode).toBe(0)
     const output = JSON.parse(result.stdout) as { data: EpicListItem[] }
-    expect(output.data.map((e) => e.title)).toEqual(["Third", "Second", "First"])
+    expect(output.data.map((e) => e.title)).toEqual([
+      "Third",
+      "Second",
+      "First",
+    ])
   })
 
   it("sorts by title ascending with --asc", async () => {
@@ -273,7 +365,11 @@ describe("mem list epics", () => {
 
     expect(result.exitCode).toBe(0)
     const output = JSON.parse(result.stdout) as { data: EpicListItem[] }
-    expect(output.data.map((e) => e.title)).toEqual(["Apple", "Banana", "Cherry"])
+    expect(output.data.map((e) => e.title)).toEqual([
+      "Apple",
+      "Banana",
+      "Cherry",
+    ])
   })
 
   it("sorts by title descending by default", async () => {
@@ -281,14 +377,15 @@ describe("mem list epics", () => {
     await runMem(["create", "epic", "--title", "Apple"], testDir)
     await runMem(["create", "epic", "--title", "Cherry"], testDir)
 
-    const result = await runMem(
-      ["list", "epics", "--sort", "title"],
-      testDir,
-    )
+    const result = await runMem(["list", "epics", "--sort", "title"], testDir)
 
     expect(result.exitCode).toBe(0)
     const output = JSON.parse(result.stdout) as { data: EpicListItem[] }
-    expect(output.data.map((e) => e.title)).toEqual(["Cherry", "Banana", "Apple"])
+    expect(output.data.map((e) => e.title)).toEqual([
+      "Cherry",
+      "Banana",
+      "Apple",
+    ])
   })
 
   // --- Limit ---
@@ -298,10 +395,7 @@ describe("mem list epics", () => {
     await runMem(["create", "epic", "--title", "B"], testDir)
     await runMem(["create", "epic", "--title", "C"], testDir)
 
-    const result = await runMem(
-      ["list", "epics", "--limit", "2"],
-      testDir,
-    )
+    const result = await runMem(["list", "epics", "--limit", "2"], testDir)
 
     expect(result.exitCode).toBe(0)
     const output = JSON.parse(result.stdout) as { data: EpicListItem[] }
@@ -321,10 +415,7 @@ describe("mem list epics", () => {
   })
 
   it("returns INPUT_ERROR when --asc and --desc are combined", async () => {
-    const result = await runMem(
-      ["list", "epics", "--asc", "--desc"],
-      testDir,
-    )
+    const result = await runMem(["list", "epics", "--asc", "--desc"], testDir)
     expect(result.exitCode).not.toBe(0)
     const err = parseStderr(result.stderr)
     expect(err.error).toBe("INPUT_ERROR")
@@ -341,10 +432,7 @@ describe("mem list epics", () => {
   })
 
   it("returns VALIDATION_ERROR for non-positive --limit", async () => {
-    const result = await runMem(
-      ["list", "epics", "--limit", "0"],
-      testDir,
-    )
+    const result = await runMem(["list", "epics", "--limit", "0"], testDir)
     expect(result.exitCode).not.toBe(0)
     const err = parseStderr(result.stderr)
     expect(err.error).toBe("VALIDATION_ERROR")

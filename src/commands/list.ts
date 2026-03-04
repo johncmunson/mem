@@ -1,6 +1,16 @@
 import { loadConfig } from "../core/config.js"
-import { sortIssues, toListItem, toEpicListItem, sortEpics } from "../core/query.js"
-import type { SortDirection, SortField, EpicSortField, EpicListItem } from "../core/query.js"
+import {
+  sortIssues,
+  toListItem,
+  toEpicListItem,
+  sortEpics,
+} from "../core/query.js"
+import type {
+  SortDirection,
+  SortField,
+  EpicSortField,
+  EpicListItem,
+} from "../core/query.js"
 import { MemError } from "../errors.js"
 import { data, error } from "../output.js"
 import type { Config, Epic, Issue } from "../schema/types.js"
@@ -65,7 +75,10 @@ function validateCommonListFlags(
   if (config.labels) {
     for (const label of flags.labels) {
       if (!config.labels.includes(label)) {
-        throw new MemError("LABEL_NOT_ALLOWED", `Label not in configured list: ${label}`)
+        throw new MemError(
+          "LABEL_NOT_ALLOWED",
+          `Label not in configured list: ${label}`,
+        )
       }
     }
   }
@@ -74,7 +87,10 @@ function validateCommonListFlags(
     throw new MemError("VALIDATION_ERROR", `Invalid sort field: ${flags.sort}`)
   }
 
-  if (flags.limit !== undefined && (!Number.isInteger(flags.limit) || flags.limit < 1)) {
+  if (
+    flags.limit !== undefined &&
+    (!Number.isInteger(flags.limit) || flags.limit < 1)
+  ) {
     throw new MemError("VALIDATION_ERROR", "Limit must be a positive integer")
   }
 }
@@ -125,7 +141,13 @@ function parseIssueListFlags(args: string[]) {
   return { ...common, statuses, priorities, epic, noEpic }
 }
 
-const VALID_ISSUE_SORT_FIELDS = new Set(["created_at", "updated_at", "priority", "status", "title"])
+const VALID_ISSUE_SORT_FIELDS = new Set([
+  "created_at",
+  "updated_at",
+  "priority",
+  "status",
+  "title",
+])
 
 function validateIssueListFlags(
   flags: ReturnType<typeof parseIssueListFlags>,
@@ -134,7 +156,10 @@ function validateIssueListFlags(
   validateCommonListFlags(flags, config, VALID_ISSUE_SORT_FIELDS)
 
   if (flags.epic !== undefined && flags.noEpic) {
-    throw new MemError("INPUT_ERROR", "--epic and --no-epic are mutually exclusive")
+    throw new MemError(
+      "INPUT_ERROR",
+      "--epic and --no-epic are mutually exclusive",
+    )
   }
 
   for (const status of flags.statuses) {
@@ -211,7 +236,10 @@ function validateEpicListFlags(
   validateCommonListFlags(flags, config, VALID_EPIC_SORT_FIELDS)
 
   if (flags.open && flags.closed) {
-    throw new MemError("INPUT_ERROR", "--open and --closed are mutually exclusive")
+    throw new MemError(
+      "INPUT_ERROR",
+      "--open and --closed are mutually exclusive",
+    )
   }
 }
 
@@ -324,7 +352,10 @@ function filterEntitiesForLabels(
     // Open epics: have non-terminal children or are empty
     for (const epic of epics) {
       const children = issues.filter((i) => i.epic_id === epic.id)
-      if (children.length === 0 || children.some((i) => !terminal.has(i.status))) {
+      if (
+        children.length === 0 ||
+        children.some((i) => !terminal.has(i.status))
+      ) {
         result.push(epic)
       }
     }
@@ -335,7 +366,10 @@ function filterEntitiesForLabels(
     // Closed epics: have children and all are terminal
     for (const epic of epics) {
       const children = issues.filter((i) => i.epic_id === epic.id)
-      if (children.length > 0 && children.every((i) => terminal.has(i.status))) {
+      if (
+        children.length > 0 &&
+        children.every((i) => terminal.has(i.status))
+      ) {
         result.push(epic)
       }
     }
@@ -344,11 +378,18 @@ function filterEntitiesForLabels(
   return result
 }
 
-async function listLabels(cwd: string, config: Config, args: string[]): Promise<void> {
+async function listLabels(
+  cwd: string,
+  config: Config,
+  args: string[],
+): Promise<void> {
   const flags = parseLabelsListFlags(args)
 
   if (flags.open && flags.closed) {
-    throw new MemError("INPUT_ERROR", "--open and --closed are mutually exclusive")
+    throw new MemError(
+      "INPUT_ERROR",
+      "--open and --closed are mutually exclusive",
+    )
   }
 
   const entities = await loadAll(cwd)
@@ -358,7 +399,11 @@ async function listLabels(cwd: string, config: Config, args: string[]): Promise<
   data(collectLabelCounts(filtered, config))
 }
 
-async function listEpics(cwd: string, config: Config, args: string[]): Promise<void> {
+async function listEpics(
+  cwd: string,
+  config: Config,
+  args: string[],
+): Promise<void> {
   const flags = parseEpicListFlags(args)
   validateEpicListFlags(flags, config)
 
@@ -370,10 +415,13 @@ async function listEpics(cwd: string, config: Config, args: string[]): Promise<v
   epics = filterEpics(epics, flags)
 
   // Sort raw epics (needs created_at/updated_at from Epic)
-  const sortField: EpicSortField = flags.sort !== undefined ? (flags.sort as EpicSortField) : "created_at"
-  const sortDir: SortDirection =
-    flags.asc ? "asc" :
-    flags.desc ? "desc" : "desc"
+  const sortField: EpicSortField =
+    flags.sort !== undefined ? (flags.sort as EpicSortField) : "created_at"
+  const sortDir: SortDirection = flags.asc
+    ? "asc"
+    : flags.desc
+      ? "desc"
+      : "desc"
   epics = sortEpics(epics, sortField, sortDir)
 
   // Compute summaries
@@ -393,7 +441,11 @@ async function listEpics(cwd: string, config: Config, args: string[]): Promise<v
   data(items)
 }
 
-async function listIssues(cwd: string, config: Config, args: string[]): Promise<void> {
+async function listIssues(
+  cwd: string,
+  config: Config,
+  args: string[],
+): Promise<void> {
   const flags = parseIssueListFlags(args)
   validateIssueListFlags(flags, config)
 
@@ -402,11 +454,15 @@ async function listIssues(cwd: string, config: Config, args: string[]): Promise<
 
   issues = filterIssues(issues, flags)
 
-  const sortField: SortField = flags.sort !== undefined ? (flags.sort as SortField) : "created_at"
-  const sortDir: SortDirection =
-    flags.asc ? "asc" :
-    flags.desc ? "desc" :
-    sortField === "priority" ? "asc" : "desc"
+  const sortField: SortField =
+    flags.sort !== undefined ? (flags.sort as SortField) : "created_at"
+  const sortDir: SortDirection = flags.asc
+    ? "asc"
+    : flags.desc
+      ? "desc"
+      : sortField === "priority"
+        ? "asc"
+        : "desc"
 
   issues = sortIssues(issues, sortField, sortDir, config)
 

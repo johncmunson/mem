@@ -11,7 +11,10 @@ export async function loadAll(cwd: string): Promise<Entity[]> {
     lines = await readLines(path)
   } catch (err) {
     if ((err as NodeJS.ErrnoException).code === "ENOENT") {
-      throw new MemError("NOT_INITIALIZED", ".mem/ not found; run mem init first")
+      throw new MemError(
+        "NOT_INITIALIZED",
+        ".mem/ not found; run mem init first",
+      )
     }
     throw err
   }
@@ -35,10 +38,7 @@ export function findByType<T extends Entity>(
   return entities.filter((e) => e.type === type) as T[]
 }
 
-export function findById(
-  entities: Entity[],
-  id: string,
-): Entity | undefined {
+export function findById(entities: Entity[], id: string): Entity | undefined {
   return entities.find((e) => e.id === id)
 }
 

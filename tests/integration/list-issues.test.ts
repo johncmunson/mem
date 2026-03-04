@@ -40,7 +40,14 @@ describe("mem list issues", () => {
       testDir,
     )
     await runMem(
-      ["create", "issue", "--title", "Second issue", "--description", "Some details"],
+      [
+        "create",
+        "issue",
+        "--title",
+        "Second issue",
+        "--description",
+        "Some details",
+      ],
       testDir,
     )
 
@@ -71,12 +78,16 @@ describe("mem list issues", () => {
   })
 
   it("filters by --status", async () => {
+    await runMem(["create", "issue", "--title", "Backlog item"], testDir)
     await runMem(
-      ["create", "issue", "--title", "Backlog item"],
-      testDir,
-    )
-    await runMem(
-      ["create", "issue", "--title", "In progress item", "--status", "in_progress"],
+      [
+        "create",
+        "issue",
+        "--title",
+        "In progress item",
+        "--status",
+        "in_progress",
+      ],
       testDir,
     )
 
@@ -101,10 +112,7 @@ describe("mem list issues", () => {
       testDir,
     )
 
-    const result = await runMem(
-      ["list", "issues", "--priority", "0"],
-      testDir,
-    )
+    const result = await runMem(["list", "issues", "--priority", "0"], testDir)
 
     expect(result.exitCode).toBe(0)
     const output = JSON.parse(result.stdout) as { data: ListItem[] }
@@ -117,21 +125,16 @@ describe("mem list issues", () => {
       ["create", "epic", "--title", "My epic"],
       testDir,
     )
-    const epicId = (JSON.parse(epicResult.stdout) as { data: { id: string } }).data.id
+    const epicId = (JSON.parse(epicResult.stdout) as { data: { id: string } })
+      .data.id
 
     await runMem(
       ["create", "issue", "--title", "In epic", "--epic", epicId],
       testDir,
     )
-    await runMem(
-      ["create", "issue", "--title", "Standalone"],
-      testDir,
-    )
+    await runMem(["create", "issue", "--title", "Standalone"], testDir)
 
-    const result = await runMem(
-      ["list", "issues", "--epic", epicId],
-      testDir,
-    )
+    const result = await runMem(["list", "issues", "--epic", epicId], testDir)
 
     expect(result.exitCode).toBe(0)
     const output = JSON.parse(result.stdout) as { data: ListItem[] }
@@ -145,21 +148,16 @@ describe("mem list issues", () => {
       ["create", "epic", "--title", "My epic"],
       testDir,
     )
-    const epicId = (JSON.parse(epicResult.stdout) as { data: { id: string } }).data.id
+    const epicId = (JSON.parse(epicResult.stdout) as { data: { id: string } })
+      .data.id
 
     await runMem(
       ["create", "issue", "--title", "In epic", "--epic", epicId],
       testDir,
     )
-    await runMem(
-      ["create", "issue", "--title", "Standalone"],
-      testDir,
-    )
+    await runMem(["create", "issue", "--title", "Standalone"], testDir)
 
-    const result = await runMem(
-      ["list", "issues", "--no-epic"],
-      testDir,
-    )
+    const result = await runMem(["list", "issues", "--no-epic"], testDir)
 
     expect(result.exitCode).toBe(0)
     const output = JSON.parse(result.stdout) as { data: ListItem[] }
@@ -168,9 +166,18 @@ describe("mem list issues", () => {
   })
 
   it("filters with repeatable --status (OR within filter)", async () => {
-    await runMem(["create", "issue", "--title", "A", "--status", "backlog"], testDir)
-    await runMem(["create", "issue", "--title", "B", "--status", "in_progress"], testDir)
-    await runMem(["create", "issue", "--title", "C", "--status", "review"], testDir)
+    await runMem(
+      ["create", "issue", "--title", "A", "--status", "backlog"],
+      testDir,
+    )
+    await runMem(
+      ["create", "issue", "--title", "B", "--status", "in_progress"],
+      testDir,
+    )
+    await runMem(
+      ["create", "issue", "--title", "C", "--status", "review"],
+      testDir,
+    )
 
     const result = await runMem(
       ["list", "issues", "--status", "backlog", "--status", "review"],
@@ -185,9 +192,18 @@ describe("mem list issues", () => {
   })
 
   it("filters with repeatable --priority (OR within filter)", async () => {
-    await runMem(["create", "issue", "--title", "P0", "--priority", "0"], testDir)
-    await runMem(["create", "issue", "--title", "P2", "--priority", "2"], testDir)
-    await runMem(["create", "issue", "--title", "P4", "--priority", "4"], testDir)
+    await runMem(
+      ["create", "issue", "--title", "P0", "--priority", "0"],
+      testDir,
+    )
+    await runMem(
+      ["create", "issue", "--title", "P2", "--priority", "2"],
+      testDir,
+    )
+    await runMem(
+      ["create", "issue", "--title", "P4", "--priority", "4"],
+      testDir,
+    )
 
     const result = await runMem(
       ["list", "issues", "--priority", "0", "--priority", "2"],
@@ -203,15 +219,42 @@ describe("mem list issues", () => {
 
   it("ANDs different filter types together", async () => {
     await runMem(
-      ["create", "issue", "--title", "Match", "--status", "in_progress", "--priority", "1"],
+      [
+        "create",
+        "issue",
+        "--title",
+        "Match",
+        "--status",
+        "in_progress",
+        "--priority",
+        "1",
+      ],
       testDir,
     )
     await runMem(
-      ["create", "issue", "--title", "Wrong status", "--status", "backlog", "--priority", "1"],
+      [
+        "create",
+        "issue",
+        "--title",
+        "Wrong status",
+        "--status",
+        "backlog",
+        "--priority",
+        "1",
+      ],
       testDir,
     )
     await runMem(
-      ["create", "issue", "--title", "Wrong priority", "--status", "in_progress", "--priority", "4"],
+      [
+        "create",
+        "issue",
+        "--title",
+        "Wrong priority",
+        "--status",
+        "in_progress",
+        "--priority",
+        "4",
+      ],
       testDir,
     )
 
@@ -229,9 +272,18 @@ describe("mem list issues", () => {
   // --- Sorting ---
 
   it("sorts by priority ascending by default (critical first)", async () => {
-    await runMem(["create", "issue", "--title", "Low", "--priority", "4"], testDir)
-    await runMem(["create", "issue", "--title", "Critical", "--priority", "0"], testDir)
-    await runMem(["create", "issue", "--title", "Medium", "--priority", "2"], testDir)
+    await runMem(
+      ["create", "issue", "--title", "Low", "--priority", "4"],
+      testDir,
+    )
+    await runMem(
+      ["create", "issue", "--title", "Critical", "--priority", "0"],
+      testDir,
+    )
+    await runMem(
+      ["create", "issue", "--title", "Medium", "--priority", "2"],
+      testDir,
+    )
 
     const result = await runMem(
       ["list", "issues", "--sort", "priority"],
@@ -240,12 +292,22 @@ describe("mem list issues", () => {
 
     expect(result.exitCode).toBe(0)
     const output = JSON.parse(result.stdout) as { data: ListItem[] }
-    expect(output.data.map((i) => i.title)).toEqual(["Critical", "Medium", "Low"])
+    expect(output.data.map((i) => i.title)).toEqual([
+      "Critical",
+      "Medium",
+      "Low",
+    ])
   })
 
   it("sorts by priority descending when --desc specified", async () => {
-    await runMem(["create", "issue", "--title", "Low", "--priority", "4"], testDir)
-    await runMem(["create", "issue", "--title", "Critical", "--priority", "0"], testDir)
+    await runMem(
+      ["create", "issue", "--title", "Low", "--priority", "4"],
+      testDir,
+    )
+    await runMem(
+      ["create", "issue", "--title", "Critical", "--priority", "0"],
+      testDir,
+    )
 
     const result = await runMem(
       ["list", "issues", "--sort", "priority", "--desc"],
@@ -270,7 +332,11 @@ describe("mem list issues", () => {
 
     expect(result.exitCode).toBe(0)
     const output = JSON.parse(result.stdout) as { data: ListItem[] }
-    expect(output.data.map((i) => i.title)).toEqual(["Apple", "Banana", "Cherry"])
+    expect(output.data.map((i) => i.title)).toEqual([
+      "Apple",
+      "Banana",
+      "Cherry",
+    ])
   })
 
   it("default sort is created_at descending (newest first)", async () => {
@@ -282,13 +348,26 @@ describe("mem list issues", () => {
 
     expect(result.exitCode).toBe(0)
     const output = JSON.parse(result.stdout) as { data: ListItem[] }
-    expect(output.data.map((i) => i.title)).toEqual(["Third", "Second", "First"])
+    expect(output.data.map((i) => i.title)).toEqual([
+      "Third",
+      "Second",
+      "First",
+    ])
   })
 
   it("sorts by status using config order", async () => {
-    await runMem(["create", "issue", "--title", "Review", "--status", "review"], testDir)
-    await runMem(["create", "issue", "--title", "Backlog", "--status", "backlog"], testDir)
-    await runMem(["create", "issue", "--title", "InProg", "--status", "in_progress"], testDir)
+    await runMem(
+      ["create", "issue", "--title", "Review", "--status", "review"],
+      testDir,
+    )
+    await runMem(
+      ["create", "issue", "--title", "Backlog", "--status", "backlog"],
+      testDir,
+    )
+    await runMem(
+      ["create", "issue", "--title", "InProg", "--status", "in_progress"],
+      testDir,
+    )
 
     const result = await runMem(
       ["list", "issues", "--sort", "status", "--asc"],
@@ -298,7 +377,11 @@ describe("mem list issues", () => {
     expect(result.exitCode).toBe(0)
     const output = JSON.parse(result.stdout) as { data: ListItem[] }
     // Config order: backlog, on_deck, in_progress, review, closed, wont_fix
-    expect(output.data.map((i) => i.title)).toEqual(["Backlog", "InProg", "Review"])
+    expect(output.data.map((i) => i.title)).toEqual([
+      "Backlog",
+      "InProg",
+      "Review",
+    ])
   })
 
   // --- Limit ---
@@ -308,10 +391,7 @@ describe("mem list issues", () => {
     await runMem(["create", "issue", "--title", "B"], testDir)
     await runMem(["create", "issue", "--title", "C"], testDir)
 
-    const result = await runMem(
-      ["list", "issues", "--limit", "2"],
-      testDir,
-    )
+    const result = await runMem(["list", "issues", "--limit", "2"], testDir)
 
     expect(result.exitCode).toBe(0)
     const output = JSON.parse(result.stdout) as { data: ListItem[] }
@@ -331,20 +411,14 @@ describe("mem list issues", () => {
   })
 
   it("returns VALIDATION_ERROR for invalid --priority", async () => {
-    const result = await runMem(
-      ["list", "issues", "--priority", "9"],
-      testDir,
-    )
+    const result = await runMem(["list", "issues", "--priority", "9"], testDir)
     expect(result.exitCode).not.toBe(0)
     const err = parseStderr(result.stderr)
     expect(err.error).toBe("VALIDATION_ERROR")
   })
 
   it("returns VALIDATION_ERROR for invalid --sort field", async () => {
-    const result = await runMem(
-      ["list", "issues", "--sort", "bogus"],
-      testDir,
-    )
+    const result = await runMem(["list", "issues", "--sort", "bogus"], testDir)
     expect(result.exitCode).not.toBe(0)
     const err = parseStderr(result.stderr)
     expect(err.error).toBe("VALIDATION_ERROR")
@@ -361,20 +435,14 @@ describe("mem list issues", () => {
   })
 
   it("returns INPUT_ERROR when --asc and --desc are combined", async () => {
-    const result = await runMem(
-      ["list", "issues", "--asc", "--desc"],
-      testDir,
-    )
+    const result = await runMem(["list", "issues", "--asc", "--desc"], testDir)
     expect(result.exitCode).not.toBe(0)
     const err = parseStderr(result.stderr)
     expect(err.error).toBe("INPUT_ERROR")
   })
 
   it("returns VALIDATION_ERROR for non-positive --limit", async () => {
-    const result = await runMem(
-      ["list", "issues", "--limit", "0"],
-      testDir,
-    )
+    const result = await runMem(["list", "issues", "--limit", "0"], testDir)
     expect(result.exitCode).not.toBe(0)
     const err = parseStderr(result.stderr)
     expect(err.error).toBe("VALIDATION_ERROR")

@@ -47,7 +47,10 @@ function parseFlags(args: string[]): Map<string, string> {
   return flags
 }
 
-function mapJsonFieldError(issue: z.core.$ZodIssue, fieldMessages: Record<string, string>): string {
+function mapJsonFieldError(
+  issue: z.core.$ZodIssue,
+  fieldMessages: Record<string, string>,
+): string {
   const field = issue.path[0]
   if (typeof field === "string") {
     const mapped = fieldMessages[field]
@@ -56,13 +59,19 @@ function mapJsonFieldError(issue: z.core.$ZodIssue, fieldMessages: Record<string
   return issue.message
 }
 
-function parseEpicInput(args: string[]): { title: string; description?: string } {
+function parseEpicInput(args: string[]): {
+  title: string
+  description?: string
+} {
   const flags = parseFlags(args)
   const jsonStr = flags.get("json")
 
   if (jsonStr !== undefined) {
     if (flags.size > 1) {
-      throw new MemError("INPUT_ERROR", "--json cannot be combined with other flags")
+      throw new MemError(
+        "INPUT_ERROR",
+        "--json cannot be combined with other flags",
+      )
     }
 
     let parsed: unknown
@@ -72,7 +81,11 @@ function parseEpicInput(args: string[]): { title: string; description?: string }
       throw new MemError("INPUT_ERROR", "Invalid JSON provided to --json")
     }
 
-    if (typeof parsed !== "object" || parsed === null || Array.isArray(parsed)) {
+    if (
+      typeof parsed !== "object" ||
+      parsed === null ||
+      Array.isArray(parsed)
+    ) {
       throw new MemError("INPUT_ERROR", "JSON must be an object")
     }
 
@@ -128,7 +141,10 @@ async function createEpic(
   const epics = findByType<Epic>(entities, "epic")
 
   if (epics.some((e) => e.title === input.title)) {
-    throw new MemError("DUPLICATE_TITLE", `An epic with title "${input.title}" already exists`)
+    throw new MemError(
+      "DUPLICATE_TITLE",
+      `An epic with title "${input.title}" already exists`,
+    )
   }
 
   const existingIds = new Set(epics.map((e) => e.id))
@@ -152,7 +168,10 @@ function parseIssueInput(args: string[]): IssueInput {
 
   if (jsonStr !== undefined) {
     if (flags.size > 1) {
-      throw new MemError("INPUT_ERROR", "--json cannot be combined with other flags")
+      throw new MemError(
+        "INPUT_ERROR",
+        "--json cannot be combined with other flags",
+      )
     }
 
     let parsed: unknown
@@ -162,7 +181,11 @@ function parseIssueInput(args: string[]): IssueInput {
       throw new MemError("INPUT_ERROR", "Invalid JSON provided to --json")
     }
 
-    if (typeof parsed !== "object" || parsed === null || Array.isArray(parsed)) {
+    if (
+      typeof parsed !== "object" ||
+      parsed === null ||
+      Array.isArray(parsed)
+    ) {
       throw new MemError("INPUT_ERROR", "JSON must be an object")
     }
 

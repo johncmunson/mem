@@ -20,21 +20,30 @@ export const PrioritySchema = z
 export function validateTitle(title: string): void {
   const result = TitleSchema.safeParse(title)
   if (!result.success) {
-    throw new MemError("VALIDATION_ERROR", result.error.issues[0]?.message ?? "Invalid title")
+    throw new MemError(
+      "VALIDATION_ERROR",
+      result.error.issues[0]?.message ?? "Invalid title",
+    )
   }
 }
 
 export function validateDescription(description: string): void {
   const result = DescriptionSchema.safeParse(description)
   if (!result.success) {
-    throw new MemError("VALIDATION_ERROR", result.error.issues[0]?.message ?? "Invalid description")
+    throw new MemError(
+      "VALIDATION_ERROR",
+      result.error.issues[0]?.message ?? "Invalid description",
+    )
   }
 }
 
 export function validatePriority(priority: number): void {
   const result = PrioritySchema.safeParse(priority)
   if (!result.success) {
-    throw new MemError("VALIDATION_ERROR", result.error.issues[0]?.message ?? "Invalid priority")
+    throw new MemError(
+      "VALIDATION_ERROR",
+      result.error.issues[0]?.message ?? "Invalid priority",
+    )
   }
 }
 

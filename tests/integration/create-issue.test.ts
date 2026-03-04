@@ -45,7 +45,14 @@ describe("mem create issue", () => {
 
   it("creates an issue with --description", async () => {
     const result = await runMem(
-      ["create", "issue", "--title", "Bug fix", "--description", "Details here"],
+      [
+        "create",
+        "issue",
+        "--title",
+        "Bug fix",
+        "--description",
+        "Details here",
+      ],
       testDir,
     )
     expect(result.exitCode).toBe(0)
@@ -163,10 +170,7 @@ describe("mem create issue", () => {
   })
 
   it("returns VALIDATION_ERROR for empty title", async () => {
-    const result = await runMem(
-      ["create", "issue", "--title", ""],
-      testDir,
-    )
+    const result = await runMem(["create", "issue", "--title", ""], testDir)
     expect(result.exitCode).not.toBe(0)
     const err = parseStderr(result.stderr)
     expect(err.error).toBe("VALIDATION_ERROR")
@@ -265,18 +269,12 @@ describe("mem create issue", () => {
   })
 
   it("allows same title in different epics", async () => {
-    const epic1 = await runMem(
-      ["create", "epic", "--title", "Epic 1"],
-      testDir,
-    )
-    const epic1Id = (JSON.parse(epic1.stdout) as { data: { id: string } })
-      .data.id
-    const epic2 = await runMem(
-      ["create", "epic", "--title", "Epic 2"],
-      testDir,
-    )
-    const epic2Id = (JSON.parse(epic2.stdout) as { data: { id: string } })
-      .data.id
+    const epic1 = await runMem(["create", "epic", "--title", "Epic 1"], testDir)
+    const epic1Id = (JSON.parse(epic1.stdout) as { data: { id: string } }).data
+      .id
+    const epic2 = await runMem(["create", "epic", "--title", "Epic 2"], testDir)
+    const epic2Id = (JSON.parse(epic2.stdout) as { data: { id: string } }).data
+      .id
 
     await runMem(
       ["create", "issue", "--title", "Same title", "--epic", epic1Id],
@@ -350,10 +348,7 @@ describe("mem create issue", () => {
       epic_id: epicId,
     })
 
-    const result = await runMem(
-      ["create", "issue", "--json", input],
-      testDir,
-    )
+    const result = await runMem(["create", "issue", "--json", input], testDir)
     expect(result.exitCode).toBe(0)
 
     const jsonl = await readFile(join(testDir, ".mem", "issues.jsonl"), "utf-8")

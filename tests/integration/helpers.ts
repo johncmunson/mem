@@ -23,7 +23,10 @@ export async function runMem(
   }
 }
 
-export function parseStderr(stderr: string): { error: string; message: string } {
+export function parseStderr(stderr: string): {
+  error: string
+  message: string
+} {
   const lines = stderr.split("\n")
   for (let i = lines.length - 1; i >= 0; i--) {
     const line = lines[i]?.trim() ?? ""

@@ -30,7 +30,12 @@ export function toListItem(issue: Issue): IssueListItem {
   }
 }
 
-export type SortField = "created_at" | "updated_at" | "priority" | "status" | "title"
+export type SortField =
+  | "created_at"
+  | "updated_at"
+  | "priority"
+  | "status"
+  | "title"
 export type SortDirection = "asc" | "desc"
 
 export interface IssueSummary {
@@ -46,7 +51,10 @@ export interface EpicListItem {
   issue_summary: IssueSummary
 }
 
-export function computeIssueSummary(issues: Issue[], config: Config): IssueSummary {
+export function computeIssueSummary(
+  issues: Issue[],
+  config: Config,
+): IssueSummary {
   const by_status: Record<string, number> = {}
   for (const issue of issues) {
     by_status[issue.status] = (by_status[issue.status] ?? 0) + 1
@@ -67,7 +75,11 @@ export function computeIssueSummary(issues: Issue[], config: Config): IssueSumma
   return { total: issues.length, by_status, all_terminal }
 }
 
-export function toEpicListItem(epic: Epic, childIssues: Issue[], config: Config): EpicListItem {
+export function toEpicListItem(
+  epic: Epic,
+  childIssues: Issue[],
+  config: Config,
+): EpicListItem {
   return {
     id: epic.id,
     title: epic.title,
@@ -134,7 +146,8 @@ export function sortIssues(
         break
       case "status": {
         const statusOrder = new Map(config.statuses.map((s, i) => [s.name, i]))
-        cmp = (statusOrder.get(a.status) ?? 0) - (statusOrder.get(b.status) ?? 0)
+        cmp =
+          (statusOrder.get(a.status) ?? 0) - (statusOrder.get(b.status) ?? 0)
         break
       }
       case "title":

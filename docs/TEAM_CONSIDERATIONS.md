@@ -4,7 +4,7 @@ Here's my analysis of where the current `mem` design falls short for team enviro
 
 ## 1. No Identity or Attribution
 
-This is the most foundational gap. The schema has no concept of *who* did anything. Issues have `created_at` and `updated_at`, but no `created_by`, `updated_by`, or any actor field. Notes and acceptance criteria are anonymous `{ id, value }` pairs with no author.
+This is the most foundational gap. The schema has no concept of _who_ did anything. Issues have `created_at` and `updated_at`, but no `created_by`, `updated_by`, or any actor field. Notes and acceptance criteria are anonymous `{ id, value }` pairs with no author.
 
 In a solo context, authorship is implicit — it's always you. In a team, it's essential:
 
@@ -24,11 +24,11 @@ There is no `assignee` field on issues. In a solo workflow, ownership is implici
 - No workload visibility — you can't answer "what is each person working on?" or "who's overloaded?"
 - Agents and developers risk duplicating effort. Two agents could independently pick up the same unblocked issue with no mechanism to detect the collision except after the fact.
 
-The `in_progress` status signals that *someone* is working on something, but not *who*. In a team of 5 developers and several agents, multiple issues can be `in_progress` simultaneously with no way to partition them.
+The `in_progress` status signals that _someone_ is working on something, but not _who_. In a team of 5 developers and several agents, multiple issues can be `in_progress` simultaneously with no way to partition them.
 
 ## 3. The Git-Scoped Database Fragments Team Visibility
 
-This is arguably the deepest structural issue. The database lives in `.mem/issues.jsonl` *committed to git*, which means:
+This is arguably the deepest structural issue. The database lives in `.mem/issues.jsonl` _committed to git_, which means:
 
 - **Every branch has a different issue database.** Developer A on `feature-x` and Developer B on `feature-y` are looking at different sets of issues. There is no single source of truth for "what is the team working on right now?"
 - **Issues created on a branch are invisible to everyone else until merge.** If an agent on `feature-x` creates three issues, no one on `main` or any other branch sees them.
@@ -116,13 +116,13 @@ The schema has no `due_date`, no estimation, no sprint/iteration concept. For a 
 
 The gaps cluster around a fundamental observation: `mem` V2 is designed as a **personal tool for a single developer (or a single developer's agents)** that happens to be stored in git. The design philosophy, the schema, the concurrency model, and the storage architecture all optimize for this use case. The transition to a team tool would require additions at multiple layers:
 
-| Layer | What's Missing |
-|-------|---------------|
-| **Schema** | Assignee, author/actor on mutations and sub-entities, timestamps on notes |
-| **Storage** | A shared, non-branch-scoped database (or reconciliation tooling for the distributed model) |
-| **Concurrency** | Cross-machine conflict detection and resolution |
-| **Coordination** | Notifications, event streams, discussion threads |
-| **Governance** | Access control, roles, audit trail beyond git |
-| **Planning** | Due dates, estimation, staleness detection |
+| Layer            | What's Missing                                                                             |
+| ---------------- | ------------------------------------------------------------------------------------------ |
+| **Schema**       | Assignee, author/actor on mutations and sub-entities, timestamps on notes                  |
+| **Storage**      | A shared, non-branch-scoped database (or reconciliation tooling for the distributed model) |
+| **Concurrency**  | Cross-machine conflict detection and resolution                                            |
+| **Coordination** | Notifications, event streams, discussion threads                                           |
+| **Governance**   | Access control, roles, audit trail beyond git                                              |
+| **Planning**     | Due dates, estimation, staleness detection                                                 |
 
 The DEPLOYMENT_MODELS doc does an excellent job diagnosing many of these tensions. The path forward likely involves choosing a deployment model (the doc's "scoping question") first, because many of the team primitives (identity, access control, notifications) are naturally provided by centralized models but must be manually engineered in the distributed model.

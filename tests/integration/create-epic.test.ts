@@ -63,10 +63,7 @@ describe("mem create epic", () => {
   })
 
   it("returns VALIDATION_ERROR for empty title", async () => {
-    const result = await runMem(
-      ["create", "epic", "--title", ""],
-      testDir,
-    )
+    const result = await runMem(["create", "epic", "--title", ""], testDir)
     expect(result.exitCode).not.toBe(0)
     const err = parseStderr(result.stderr)
     expect(err.error).toBe("VALIDATION_ERROR")
@@ -95,7 +92,14 @@ describe("mem create epic", () => {
 
   it("creates an epic with --description", async () => {
     const result = await runMem(
-      ["create", "epic", "--title", "Epic with desc", "--description", "Some details"],
+      [
+        "create",
+        "epic",
+        "--title",
+        "Epic with desc",
+        "--description",
+        "Some details",
+      ],
       testDir,
     )
     expect(result.exitCode).toBe(0)

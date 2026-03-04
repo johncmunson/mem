@@ -10,8 +10,14 @@ interface LabelListItem {
 }
 
 /** Append a raw entity to issues.jsonl for test setup */
-async function appendEntity(testDir: string, entity: Record<string, unknown>): Promise<void> {
-  await appendFile(join(testDir, ".mem", "issues.jsonl"), JSON.stringify(entity) + "\n")
+async function appendEntity(
+  testDir: string,
+  entity: Record<string, unknown>,
+): Promise<void> {
+  await appendFile(
+    join(testDir, ".mem", "issues.jsonl"),
+    JSON.stringify(entity) + "\n",
+  )
 }
 
 describe("mem list labels", () => {
@@ -43,7 +49,10 @@ describe("mem list labels", () => {
   it("when labels not configured, only shows labels in use", async () => {
     // Remove labels from config to make it unconfigured
     const configPath = join(testDir, ".mem", "config.json")
-    const config = JSON.parse(await readFile(configPath, "utf-8")) as Record<string, unknown>
+    const config = JSON.parse(await readFile(configPath, "utf-8")) as Record<
+      string,
+      unknown
+    >
     delete config.labels
     await writeFile(configPath, JSON.stringify(config, null, 2) + "\n")
 
@@ -69,14 +78,15 @@ describe("mem list labels", () => {
 
     expect(result.exitCode).toBe(0)
     const output = JSON.parse(result.stdout) as { data: LabelListItem[] }
-    expect(output.data).toEqual([
-      { label: "custom-label", count: 1 },
-    ])
+    expect(output.data).toEqual([{ label: "custom-label", count: 1 }])
   })
 
   it("when labels not configured and no labels in use, returns empty array", async () => {
     const configPath = join(testDir, ".mem", "config.json")
-    const config = JSON.parse(await readFile(configPath, "utf-8")) as Record<string, unknown>
+    const config = JSON.parse(await readFile(configPath, "utf-8")) as Record<
+      string,
+      unknown
+    >
     delete config.labels
     await writeFile(configPath, JSON.stringify(config, null, 2) + "\n")
 
@@ -216,7 +226,10 @@ describe("mem list labels", () => {
   })
 
   it("returns INPUT_ERROR when --open and --closed are combined", async () => {
-    const result = await runMem(["list", "labels", "--open", "--closed"], testDir)
+    const result = await runMem(
+      ["list", "labels", "--open", "--closed"],
+      testDir,
+    )
 
     expect(result.exitCode).not.toBe(0)
     const err = parseStderr(result.stderr)
@@ -237,7 +250,10 @@ describe("mem list labels", () => {
 
   it("returns empty array when configured labels list is empty", async () => {
     const configPath = join(testDir, ".mem", "config.json")
-    const config = JSON.parse(await readFile(configPath, "utf-8")) as Record<string, unknown>
+    const config = JSON.parse(await readFile(configPath, "utf-8")) as Record<
+      string,
+      unknown
+    >
     config.labels = []
     await writeFile(configPath, JSON.stringify(config, null, 2) + "\n")
 
@@ -313,7 +329,10 @@ describe("mem list labels", () => {
       title: "Issue A",
       status: "backlog",
       priority: 4,
-      labels: [{ id: "lb-01", value: "bug" }, { id: "lb-02", value: "backend" }],
+      labels: [
+        { id: "lb-01", value: "bug" },
+        { id: "lb-02", value: "backend" },
+      ],
       created_at: "2026-01-01T00:00:00Z",
     })
     await appendEntity(testDir, {

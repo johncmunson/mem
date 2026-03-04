@@ -7,12 +7,8 @@ describe("output", () => {
   let stderrSpy: MockInstance
 
   beforeEach(() => {
-    stdoutSpy = vi
-      .spyOn(process.stdout, "write")
-      .mockImplementation(() => true)
-    stderrSpy = vi
-      .spyOn(process.stderr, "write")
-      .mockImplementation(() => true)
+    stdoutSpy = vi.spyOn(process.stdout, "write").mockImplementation(() => true)
+    stderrSpy = vi.spyOn(process.stderr, "write").mockImplementation(() => true)
   })
 
   afterEach(() => {
