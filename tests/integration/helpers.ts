@@ -1,5 +1,6 @@
 import { join } from "node:path"
 import { execFile } from "node:child_process"
+import { appendFile } from "node:fs/promises"
 import { promisify } from "node:util"
 
 const execFileAsync = promisify(execFile)
@@ -35,4 +36,11 @@ export function parseStderr(stderr: string): {
     }
   }
   throw new Error(`No JSON found in stderr: ${stderr}`)
+}
+
+export function writeEntity(testDir: string, entity: Record<string, unknown>) {
+  return appendFile(
+    join(testDir, ".mem", "issues.jsonl"),
+    JSON.stringify(entity) + "\n",
+  )
 }

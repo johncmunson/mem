@@ -1,15 +1,8 @@
 import { describe, it, expect, beforeEach, afterEach } from "vitest"
-import { mkdtemp, rm, appendFile } from "node:fs/promises"
+import { mkdtemp, rm } from "node:fs/promises"
 import { join } from "node:path"
 import { tmpdir } from "node:os"
-import { runMem, parseStderr } from "./helpers.js"
-
-function writeEntity(testDir: string, entity: Record<string, unknown>) {
-  return appendFile(
-    join(testDir, ".mem", "issues.jsonl"),
-    JSON.stringify(entity) + "\n",
-  )
-}
+import { runMem, parseStderr, writeEntity } from "./helpers.js"
 
 describe("mem delete issue", () => {
   let testDir: string
