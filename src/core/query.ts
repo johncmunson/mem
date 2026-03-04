@@ -1,4 +1,4 @@
-import type { Config, Issue } from "../schema/types.js"
+import type { Config, Epic, Issue } from "../schema/types.js"
 
 export interface IssueListItem {
   id: string
@@ -32,6 +32,81 @@ export function toListItem(issue: Issue): IssueListItem {
 
 export type SortField = "created_at" | "updated_at" | "priority" | "status" | "title"
 export type SortDirection = "asc" | "desc"
+
+export interface IssueSummary {
+  total: number
+  by_status: Record<string, number>
+  all_terminal: boolean
+}
+
+export interface EpicListItem {
+  id: string
+  title: string
+  description: string | null
+  issue_summary: IssueSummary
+}
+
+export function computeIssueSummary(issues: Issue[], config: Config): IssueSummary {
+  const by_status: Record<string, number> = {}
+  for (const issue of issues) {
+    by_status[issue.status] = (by_status[issue.status] ?? 0) + 1
+  }
+
+  const terminalStatuses = new Set(
+    config.statuses.filter((s) => s.terminal).map((s) => s.name),
+  )
+  // Infer last status as terminal if none explicitly marked
+  if (terminalStatuses.size === 0 && config.statuses.length > 0) {
+    const last = config.statuses[config.statuses.length - 1]
+    if (last) terminalStatuses.add(last.name)
+  }
+
+  const all_terminal =
+    issues.length === 0 || issues.every((i) => terminalStatuses.has(i.status))
+
+  return { total: issues.length, by_status, all_terminal }
+}
+
+export function toEpicListItem(epic: Epic, childIssues: Issue[], config: Config): EpicListItem {
+  return {
+    id: epic.id,
+    title: epic.title,
+    description: epic.description ?? null,
+    issue_summary: computeIssueSummary(childIssues, config),
+  }
+}
+
+export type EpicSortField = "created_at" | "updated_at" | "title"
+
+export function sortEpics(
+  epics: Epic[],
+  field: EpicSortField,
+  direction: SortDirection,
+): Epic[] {
+  const sorted = [...epics]
+  const dir = direction === "asc" ? 1 : -1
+
+  sorted.sort((a, b) => {
+    let cmp: number
+    switch (field) {
+      case "created_at":
+        cmp = a.created_at.localeCompare(b.created_at)
+        break
+      case "updated_at": {
+        const aVal = a.updated_at ?? ""
+        const bVal = b.updated_at ?? ""
+        cmp = aVal.localeCompare(bVal)
+        break
+      }
+      case "title":
+        cmp = a.title.localeCompare(b.title)
+        break
+    }
+    return cmp * dir
+  })
+
+  return sorted
+}
 
 export function sortIssues(
   issues: Issue[],
