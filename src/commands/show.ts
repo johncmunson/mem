@@ -1,5 +1,5 @@
 import { loadConfig } from "../core/config.js"
-import { toListItem } from "../core/query.js"
+import { computeIssueSummary, toListItem } from "../core/query.js"
 import type { IssueListItem } from "../core/query.js"
 import { MemError } from "../errors.js"
 import { data, error } from "../output.js"
@@ -105,6 +105,59 @@ async function showIssue(cwd: string, args: string[]): Promise<void> {
   data(result)
 }
 
+async function showEpic(cwd: string, args: string[]): Promise<void> {
+  const id = args[0]
+  if (id === undefined || id.startsWith("--")) {
+    throw new MemError("INPUT_ERROR", "Usage: mem show epic <id>")
+  }
+
+  const config = await loadConfig(cwd)
+  const entities = await loadAll(cwd)
+  const entity = findById(entities, id)
+
+  if (entity?.type !== "epic") {
+    throw new MemError("REFERENCE_NOT_FOUND", `Epic not found: ${id}`)
+  }
+
+  const allIssues = findByType<Issue>(entities, "issue")
+  const childIssues = allIssues.filter((i) => i.epic_id === id)
+  const issueSummary = computeIssueSummary(childIssues, config)
+
+  const flags = parseShowEpicFlags(args.slice(1))
+
+  const result: Record<string, unknown> = {
+    type: entity.type,
+    id: entity.id,
+    title: entity.title,
+    description: entity.description ?? null,
+    labels: entity.labels ?? [],
+    notes: entity.notes ?? [],
+    created_at: entity.created_at,
+    updated_at: entity.updated_at ?? null,
+    issue_summary: issueSummary,
+  }
+
+  if (flags.issues) {
+    result.issues = childIssues.map(toListItem)
+  }
+
+  data(result)
+}
+
+interface ShowEpicFlags {
+  issues: boolean
+}
+
+function parseShowEpicFlags(args: string[]): ShowEpicFlags {
+  let issues = false
+  for (const arg of args) {
+    if (arg === "--issues") {
+      issues = true
+    }
+  }
+  return { issues }
+}
+
 export async function show(
   cwd: string,
   subcommand: string | undefined,
@@ -116,6 +169,9 @@ export async function show(
     switch (subcommand) {
       case "issue":
         await showIssue(cwd, args)
+        break
+      case "epic":
+        await showEpic(cwd, args)
         break
       default:
         error("UNKNOWN_COMMAND", `Unknown show target: ${subcommand ?? ""}`)
