@@ -29,6 +29,61 @@ function wouldCreateCycle(
   return false
 }
 
+async function addRelation(cwd: string, args: string[]): Promise<void> {
+  const id = args[0]
+  if (id === undefined || id.startsWith("--")) {
+    throw new MemError(
+      "INPUT_ERROR",
+      "Usage: mem add relation <id> <target-id>",
+    )
+  }
+
+  const targetId = args[1]
+  if (targetId === undefined || targetId.startsWith("--")) {
+    throw new MemError(
+      "INPUT_ERROR",
+      "Usage: mem add relation <id> <target-id>",
+    )
+  }
+
+  if (id === targetId) {
+    throw new MemError("SELF_REFERENCE", "An issue cannot be related to itself")
+  }
+
+  const entities = await loadAll(cwd)
+
+  const entity = findById(entities, id)
+  if (entity?.type !== "issue") {
+    throw new MemError("REFERENCE_NOT_FOUND", `Issue not found: ${id}`)
+  }
+
+  const target = findById(entities, targetId)
+  if (target?.type !== "issue") {
+    throw new MemError("REFERENCE_NOT_FOUND", `Issue not found: ${targetId}`)
+  }
+
+  if (entity.related_to?.includes(targetId)) {
+    throw new MemError(
+      "ALREADY_EXISTS",
+      `Issue ${targetId} is already in ${id}'s related_to`,
+    )
+  }
+
+  if (entity.blocked_by?.includes(targetId)) {
+    throw new MemError(
+      "MUTUAL_EXCLUSIVITY",
+      `Issue ${targetId} is already in ${id}'s blocked_by`,
+    )
+  }
+
+  entity.related_to ??= []
+  entity.related_to.push(targetId)
+  entity.updated_at = new Date().toISOString()
+
+  await writeAll(cwd, entities)
+  success()
+}
+
 async function addBlocker(cwd: string, args: string[]): Promise<void> {
   const id = args[0]
   if (id === undefined || id.startsWith("--")) {
@@ -102,6 +157,9 @@ export async function add(
     switch (subcommand) {
       case "blocker":
         await addBlocker(cwd, args)
+        break
+      case "relation":
+        await addRelation(cwd, args)
         break
       default:
         error("UNKNOWN_COMMAND", `Unknown add target: ${subcommand ?? ""}`)

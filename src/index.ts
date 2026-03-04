@@ -8,6 +8,8 @@ import { del } from "./commands/delete.js"
 import { set } from "./commands/set.js"
 import { move } from "./commands/move.js"
 import { add } from "./commands/add.js"
+import { remove } from "./commands/remove.js"
+import { link, unlink } from "./commands/link.js"
 import { error } from "./output.js"
 
 const args = process.argv.slice(2)
@@ -37,6 +39,15 @@ switch (command) {
     break
   case "add":
     await add(process.cwd(), args[1], args.slice(2))
+    break
+  case "remove":
+    await remove(process.cwd(), args[1], args.slice(2))
+    break
+  case "link":
+    await link(process.cwd(), args.slice(1))
+    break
+  case "unlink":
+    await unlink(process.cwd(), args.slice(1))
     break
   default:
     error("UNKNOWN_COMMAND", `Unknown command: ${command ?? ""}`)
