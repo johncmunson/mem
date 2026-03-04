@@ -3,6 +3,73 @@ import { MemError } from "../errors.js"
 import { success, error } from "../output.js"
 import { loadAll, findById, writeAll } from "../store/store.js"
 
+async function removeLabel(cwd: string, args: string[]): Promise<void> {
+  const id = args[0]
+  if (id === undefined || id.startsWith("--")) {
+    throw new MemError("INPUT_ERROR", "Usage: mem remove label <id> <label-id>")
+  }
+
+  const labelId = args[1]
+  if (labelId === undefined || labelId.startsWith("--")) {
+    throw new MemError("INPUT_ERROR", "Usage: mem remove label <id> <label-id>")
+  }
+
+  const entities = await loadAll(cwd)
+
+  const entity = findById(entities, id)
+  if (entity === undefined) {
+    throw new MemError("REFERENCE_NOT_FOUND", `Entity not found: ${id}`)
+  }
+
+  const labels = entity.labels ?? []
+  const idx = labels.findIndex((l) => l.id === labelId)
+  if (idx === -1) {
+    throw new MemError("ENTRY_NOT_FOUND", `Label ${labelId} not found on ${id}`)
+  }
+
+  labels.splice(idx, 1)
+  entity.labels = labels.length > 0 ? labels : undefined
+  entity.updated_at = new Date().toISOString()
+
+  await writeAll(cwd, entities)
+  success()
+}
+
+async function removeAc(cwd: string, args: string[]): Promise<void> {
+  const id = args[0]
+  if (id === undefined || id.startsWith("--")) {
+    throw new MemError("INPUT_ERROR", "Usage: mem remove ac <id> <ac-id>")
+  }
+
+  const acId = args[1]
+  if (acId === undefined || acId.startsWith("--")) {
+    throw new MemError("INPUT_ERROR", "Usage: mem remove ac <id> <ac-id>")
+  }
+
+  const entities = await loadAll(cwd)
+
+  const entity = findById(entities, id)
+  if (entity?.type !== "issue") {
+    throw new MemError("REFERENCE_NOT_FOUND", `Issue not found: ${id}`)
+  }
+
+  const ac = entity.acceptance_criteria ?? []
+  const idx = ac.findIndex((a) => a.id === acId)
+  if (idx === -1) {
+    throw new MemError(
+      "ENTRY_NOT_FOUND",
+      `Acceptance criterion ${acId} not found on ${id}`,
+    )
+  }
+
+  ac.splice(idx, 1)
+  entity.acceptance_criteria = ac.length > 0 ? ac : undefined
+  entity.updated_at = new Date().toISOString()
+
+  await writeAll(cwd, entities)
+  success()
+}
+
 async function removeRelation(cwd: string, args: string[]): Promise<void> {
   const id = args[0]
   if (id === undefined || id.startsWith("--")) {
@@ -109,6 +176,12 @@ export async function remove(
         break
       case "relation":
         await removeRelation(cwd, args)
+        break
+      case "label":
+        await removeLabel(cwd, args)
+        break
+      case "ac":
+        await removeAc(cwd, args)
         break
       default:
         error("UNKNOWN_COMMAND", `Unknown remove target: ${subcommand ?? ""}`)
