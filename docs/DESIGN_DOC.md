@@ -785,7 +785,9 @@ mem move is-a1b2c3d4 --unset
 
 `--unset` removes the issue's `epic_id`, making it standalone. `--unset` and `<epic-id>` are mutually exclusive. Moving to the current epic, or `--unset` on a standalone issue, is rejected.
 
-**Additional error codes:** `NO_CHANGE`.
+Moving an issue changes its title-uniqueness scope. If the target scope (the destination epic, or standalone issues when using `--unset`) already contains an issue with the same title, the move is rejected with `DUPLICATE_TITLE`.
+
+**Additional error codes:** `NO_CHANGE`, `DUPLICATE_TITLE`.
 
 ---
 
