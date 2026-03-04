@@ -1,5 +1,6 @@
 import { describe, it, expect } from "vitest"
 import {
+  getTerminalStatuses,
   toListItem,
   sortIssues,
   computeIssueSummary,
@@ -31,6 +32,31 @@ const config: Config = {
     { name: "wont_fix", terminal: true },
   ],
 }
+
+describe("getTerminalStatuses", () => {
+  it("returns explicitly marked terminal statuses", () => {
+    const result = getTerminalStatuses(config)
+    expect(result).toEqual(new Set(["closed", "wont_fix"]))
+  })
+
+  it("falls back to last status when none are marked terminal", () => {
+    const noTerminalConfig: Config = {
+      default_status: "todo",
+      statuses: [{ name: "todo" }, { name: "doing" }, { name: "done" }],
+    }
+    const result = getTerminalStatuses(noTerminalConfig)
+    expect(result).toEqual(new Set(["done"]))
+  })
+
+  it("returns empty set when there are no statuses", () => {
+    const emptyConfig: Config = {
+      default_status: "todo",
+      statuses: [],
+    }
+    const result = getTerminalStatuses(emptyConfig)
+    expect(result).toEqual(new Set())
+  })
+})
 
 describe("toListItem", () => {
   it("maps required fields with null for absent optionals", () => {

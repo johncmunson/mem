@@ -55,6 +55,26 @@ describe("store", () => {
       expect(result).toHaveLength(2)
     })
 
+    it("throws VALIDATION_ERROR with line number for corrupt entity", async () => {
+      const validLine = JSON.stringify({
+        type: "epic",
+        id: "ep-1234",
+        title: "Good",
+        created_at: "2025-01-01T00:00:00Z",
+      })
+      const corruptLine = JSON.stringify({ type: "epic", id: "bad" })
+      await setupMem(testDir, validLine + "\n" + corruptLine + "\n")
+
+      try {
+        await loadAll(testDir)
+        expect.fail("Expected MemError to be thrown")
+      } catch (err) {
+        expect(err).toBeInstanceOf(MemError)
+        expect((err as MemError).code).toBe("VALIDATION_ERROR")
+        expect((err as MemError).message).toContain("line 2")
+      }
+    })
+
     it("throws NOT_INITIALIZED when .mem/ does not exist", async () => {
       try {
         await loadAll(testDir)
