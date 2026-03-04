@@ -7,8 +7,7 @@ import { promisify } from "node:util"
 
 const execFileAsync = promisify(execFile)
 
-const CLI_PATH = join(import.meta.dirname, "../../src/index.ts")
-const TSX_PATH = join(import.meta.dirname, "../../node_modules/.bin/tsx")
+const CLI_PATH = join(import.meta.dirname, "../../dist/index.js")
 
 async function runMem(
   args: string[],
@@ -16,7 +15,7 @@ async function runMem(
 ): Promise<{ stdout: string; stderr: string; exitCode: number }> {
   try {
     const { stdout, stderr } = await execFileAsync(
-      TSX_PATH,
+      "node",
       [CLI_PATH, ...args],
       { cwd },
     )

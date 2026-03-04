@@ -20,6 +20,7 @@
     "prebuild": "pnpm run clean",
     "build": "tsc -p tsconfig.build.json",
     "typecheck": "tsc",
+    "pretest": "pnpm run build",
     "test": "vitest run",
     "test:coverage": "vitest run --coverage",
     "test:watch": "vitest",
