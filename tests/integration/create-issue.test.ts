@@ -2,40 +2,7 @@ import { describe, it, expect, beforeEach, afterEach } from "vitest"
 import { mkdtemp, rm, readFile } from "node:fs/promises"
 import { join } from "node:path"
 import { tmpdir } from "node:os"
-import { execFile } from "node:child_process"
-import { promisify } from "node:util"
-
-const execFileAsync = promisify(execFile)
-
-const CLI_PATH = join(import.meta.dirname, "../../dist/index.js")
-
-async function runMem(
-  args: string[],
-  cwd: string,
-): Promise<{ stdout: string; stderr: string; exitCode: number }> {
-  try {
-    const { stdout, stderr } = await execFileAsync(
-      "node",
-      [CLI_PATH, ...args],
-      { cwd },
-    )
-    return { stdout, stderr, exitCode: 0 }
-  } catch (err) {
-    const e = err as { stdout: string; stderr: string; code: number }
-    return { stdout: e.stdout, stderr: e.stderr, exitCode: e.code }
-  }
-}
-
-function parseStderr(stderr: string): { error: string; message: string } {
-  const lines = stderr.split("\n")
-  for (let i = lines.length - 1; i >= 0; i--) {
-    const line = lines[i]?.trim() ?? ""
-    if (line.startsWith("{")) {
-      return JSON.parse(line) as { error: string; message: string }
-    }
-  }
-  throw new Error(`No JSON found in stderr: ${stderr}`)
-}
+import { runMem, parseStderr } from "./helpers.js"
 
 describe("mem create issue", () => {
   let testDir: string

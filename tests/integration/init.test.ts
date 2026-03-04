@@ -9,12 +9,7 @@ import {
 } from "node:fs/promises"
 import { join } from "node:path"
 import { tmpdir } from "node:os"
-import { execFile } from "node:child_process"
-import { promisify } from "node:util"
-
-const execFileAsync = promisify(execFile)
-
-const CLI_PATH = join(import.meta.dirname, "../../dist/index.js")
+import { runMem } from "./helpers.js"
 
 interface StatusEntry {
   name: string
@@ -26,23 +21,6 @@ interface Config {
   statuses: StatusEntry[]
   enforce_blockers?: string[]
   labels?: string[]
-}
-
-async function runMem(
-  args: string[],
-  cwd: string,
-): Promise<{ stdout: string; stderr: string; exitCode: number }> {
-  try {
-    const { stdout, stderr } = await execFileAsync(
-      "node",
-      [CLI_PATH, ...args],
-      { cwd },
-    )
-    return { stdout, stderr, exitCode: 0 }
-  } catch (err) {
-    const e = err as { stdout: string; stderr: string; code: number }
-    return { stdout: e.stdout, stderr: e.stderr, exitCode: e.code }
-  }
 }
 
 function parseConfig(raw: string): Config {

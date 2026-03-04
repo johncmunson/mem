@@ -1,31 +1,102 @@
 import { loadConfig } from "../core/config.js"
 import { sortIssues, toListItem, toEpicListItem, sortEpics } from "../core/query.js"
-import type { SortDirection, SortField, EpicSortField } from "../core/query.js"
+import type { SortDirection, SortField, EpicSortField, EpicListItem } from "../core/query.js"
 import { MemError } from "../errors.js"
 import { data, error } from "../output.js"
 import type { Config, Epic, Issue } from "../schema/types.js"
 import { loadAll, findByType } from "../store/store.js"
 
-function parseListFlags(args: string[]): {
-  statuses: string[]
-  priorities: number[]
+// --- Shared flag parsing & validation ---
+
+interface CommonListFlags {
   labels: string[]
-  epic: string | undefined
-  noEpic: boolean
   sort: string | undefined
   asc: boolean
   desc: boolean
   limit: number | undefined
-} {
-  const statuses: string[] = []
-  const priorities: number[] = []
+}
+
+function parseCommonListFlags(args: string[]): CommonListFlags {
   const labels: string[] = []
-  let epic: string | undefined
-  let noEpic = false
   let sort: string | undefined
   let asc = false
   let desc = false
   let limit: number | undefined
+
+  for (let i = 0; i < args.length; i++) {
+    const key = args[i]
+    switch (key) {
+      case "--label": {
+        const val = args[++i]
+        if (val !== undefined) labels.push(val)
+        break
+      }
+      case "--sort":
+        if (i + 1 < args.length) {
+          sort = args[++i]
+        }
+        break
+      case "--asc":
+        asc = true
+        break
+      case "--desc":
+        desc = true
+        break
+      case "--limit":
+        if (i + 1 < args.length) {
+          limit = Number(args[++i])
+        }
+        break
+    }
+  }
+
+  return { labels, sort, asc, desc, limit }
+}
+
+function validateCommonListFlags(
+  flags: CommonListFlags,
+  config: Config,
+  validSortFields: Set<string>,
+): void {
+  if (flags.asc && flags.desc) {
+    throw new MemError("INPUT_ERROR", "--asc and --desc are mutually exclusive")
+  }
+
+  if (config.labels) {
+    for (const label of flags.labels) {
+      if (!config.labels.includes(label)) {
+        throw new MemError("LABEL_NOT_ALLOWED", `Label not in configured list: ${label}`)
+      }
+    }
+  }
+
+  if (flags.sort !== undefined && !validSortFields.has(flags.sort)) {
+    throw new MemError("VALIDATION_ERROR", `Invalid sort field: ${flags.sort}`)
+  }
+
+  if (flags.limit !== undefined && (!Number.isInteger(flags.limit) || flags.limit < 1)) {
+    throw new MemError("VALIDATION_ERROR", "Limit must be a positive integer")
+  }
+}
+
+function filterByLabels<T extends { labels?: { id: string; value: string }[] }>(
+  items: T[],
+  labels: string[],
+): T[] {
+  if (labels.length === 0) return items
+  return items.filter((item) =>
+    item.labels?.some((l) => labels.includes(l.value)),
+  )
+}
+
+// --- Issue list ---
+
+function parseIssueListFlags(args: string[]) {
+  const common = parseCommonListFlags(args)
+  const statuses: string[] = []
+  const priorities: number[] = []
+  let epic: string | undefined
+  let noEpic = false
 
   for (let i = 0; i < args.length; i++) {
     const key = args[i]
@@ -40,11 +111,6 @@ function parseListFlags(args: string[]): {
         if (val !== undefined) priorities.push(Number(val))
         break
       }
-      case "--label": {
-        const val = args[++i]
-        if (val !== undefined) labels.push(val)
-        break
-      }
       case "--epic":
         if (i + 1 < args.length) {
           epic = args[++i]
@@ -53,40 +119,22 @@ function parseListFlags(args: string[]): {
       case "--no-epic":
         noEpic = true
         break
-      case "--sort":
-        if (i + 1 < args.length) {
-          sort = args[++i]
-        }
-        break
-      case "--asc":
-        asc = true
-        break
-      case "--desc":
-        desc = true
-        break
-      case "--limit":
-        if (i + 1 < args.length) {
-          limit = Number(args[++i])
-        }
-        break
     }
   }
 
-  return { statuses, priorities, labels, epic, noEpic, sort, asc, desc, limit }
+  return { ...common, statuses, priorities, epic, noEpic }
 }
 
-const VALID_SORT_FIELDS = new Set(["created_at", "updated_at", "priority", "status", "title"])
+const VALID_ISSUE_SORT_FIELDS = new Set(["created_at", "updated_at", "priority", "status", "title"])
 
-function validateListFlags(
-  flags: ReturnType<typeof parseListFlags>,
+function validateIssueListFlags(
+  flags: ReturnType<typeof parseIssueListFlags>,
   config: Config,
 ): void {
+  validateCommonListFlags(flags, config, VALID_ISSUE_SORT_FIELDS)
+
   if (flags.epic !== undefined && flags.noEpic) {
     throw new MemError("INPUT_ERROR", "--epic and --no-epic are mutually exclusive")
-  }
-
-  if (flags.asc && flags.desc) {
-    throw new MemError("INPUT_ERROR", "--asc and --desc are mutually exclusive")
   }
 
   for (const status of flags.statuses) {
@@ -100,29 +148,13 @@ function validateListFlags(
       throw new MemError("VALIDATION_ERROR", `Invalid priority: ${String(p)}`)
     }
   }
-
-  if (config.labels) {
-    for (const label of flags.labels) {
-      if (!config.labels.includes(label)) {
-        throw new MemError("LABEL_NOT_ALLOWED", `Label not in configured list: ${label}`)
-      }
-    }
-  }
-
-  if (flags.sort !== undefined && !VALID_SORT_FIELDS.has(flags.sort)) {
-    throw new MemError("VALIDATION_ERROR", `Invalid sort field: ${flags.sort}`)
-  }
-
-  if (flags.limit !== undefined && (!Number.isInteger(flags.limit) || flags.limit < 1)) {
-    throw new MemError("VALIDATION_ERROR", "Limit must be a positive integer")
-  }
 }
 
 function filterIssues(
   issues: Issue[],
-  flags: ReturnType<typeof parseListFlags>,
+  flags: ReturnType<typeof parseIssueListFlags>,
 ): Issue[] {
-  let filtered = issues
+  let filtered = filterByLabels(issues, flags.labels)
 
   if (flags.statuses.length > 0) {
     const set = new Set(flags.statuses)
@@ -132,12 +164,6 @@ function filterIssues(
   if (flags.priorities.length > 0) {
     const set = new Set(flags.priorities)
     filtered = filtered.filter((i) => set.has(i.priority))
-  }
-
-  if (flags.labels.length > 0) {
-    filtered = filtered.filter((i) =>
-      i.labels?.some((l) => flags.labels.includes(l.value)),
-    )
   }
 
   if (flags.epic !== undefined) {
@@ -151,33 +177,16 @@ function filterIssues(
   return filtered
 }
 
-function parseEpicListFlags(args: string[]): {
-  labels: string[]
-  empty: boolean
-  open: boolean
-  closed: boolean
-  sort: string | undefined
-  asc: boolean
-  desc: boolean
-  limit: number | undefined
-} {
-  const labels: string[] = []
+// --- Epic list ---
+
+function parseEpicListFlags(args: string[]) {
+  const common = parseCommonListFlags(args)
   let empty = false
   let open = false
   let closed = false
-  let sort: string | undefined
-  let asc = false
-  let desc = false
-  let limit: number | undefined
 
-  for (let i = 0; i < args.length; i++) {
-    const key = args[i]
+  for (const key of args) {
     switch (key) {
-      case "--label": {
-        const val = args[++i]
-        if (val !== undefined) labels.push(val)
-        break
-      }
       case "--empty":
         empty = true
         break
@@ -187,26 +196,10 @@ function parseEpicListFlags(args: string[]): {
       case "--closed":
         closed = true
         break
-      case "--sort":
-        if (i + 1 < args.length) {
-          sort = args[++i]
-        }
-        break
-      case "--asc":
-        asc = true
-        break
-      case "--desc":
-        desc = true
-        break
-      case "--limit":
-        if (i + 1 < args.length) {
-          limit = Number(args[++i])
-        }
-        break
     }
   }
 
-  return { labels, empty, open, closed, sort, asc, desc, limit }
+  return { ...common, empty, open, closed }
 }
 
 const VALID_EPIC_SORT_FIELDS = new Set(["created_at", "updated_at", "title"])
@@ -215,28 +208,10 @@ function validateEpicListFlags(
   flags: ReturnType<typeof parseEpicListFlags>,
   config: Config,
 ): void {
+  validateCommonListFlags(flags, config, VALID_EPIC_SORT_FIELDS)
+
   if (flags.open && flags.closed) {
     throw new MemError("INPUT_ERROR", "--open and --closed are mutually exclusive")
-  }
-
-  if (flags.asc && flags.desc) {
-    throw new MemError("INPUT_ERROR", "--asc and --desc are mutually exclusive")
-  }
-
-  if (config.labels) {
-    for (const label of flags.labels) {
-      if (!config.labels.includes(label)) {
-        throw new MemError("LABEL_NOT_ALLOWED", `Label not in configured list: ${label}`)
-      }
-    }
-  }
-
-  if (flags.sort !== undefined && !VALID_EPIC_SORT_FIELDS.has(flags.sort)) {
-    throw new MemError("VALIDATION_ERROR", `Invalid sort field: ${flags.sort}`)
-  }
-
-  if (flags.limit !== undefined && (!Number.isInteger(flags.limit) || flags.limit < 1)) {
-    throw new MemError("VALIDATION_ERROR", "Limit must be a positive integer")
   }
 }
 
@@ -244,21 +219,13 @@ function filterEpics(
   epics: Epic[],
   flags: ReturnType<typeof parseEpicListFlags>,
 ): Epic[] {
-  let filtered = epics
-
-  if (flags.labels.length > 0) {
-    filtered = filtered.filter((e) =>
-      e.labels?.some((l) => flags.labels.includes(l.value)),
-    )
-  }
-
-  return filtered
+  return filterByLabels(epics, flags.labels)
 }
 
 function filterEpicListItems(
-  items: import("../core/query.js").EpicListItem[],
+  items: EpicListItem[],
   flags: ReturnType<typeof parseEpicListFlags>,
-): import("../core/query.js").EpicListItem[] {
+): EpicListItem[] {
   let filtered = items
 
   if (flags.empty) {
@@ -279,6 +246,8 @@ function filterEpicListItems(
 
   return filtered
 }
+
+// --- Command handlers ---
 
 async function listEpics(cwd: string, config: Config, args: string[]): Promise<void> {
   const flags = parseEpicListFlags(args)
@@ -316,8 +285,8 @@ async function listEpics(cwd: string, config: Config, args: string[]): Promise<v
 }
 
 async function listIssues(cwd: string, config: Config, args: string[]): Promise<void> {
-  const flags = parseListFlags(args)
-  validateListFlags(flags, config)
+  const flags = parseIssueListFlags(args)
+  validateIssueListFlags(flags, config)
 
   const entities = await loadAll(cwd)
   let issues = findByType<Issue>(entities, "issue")
