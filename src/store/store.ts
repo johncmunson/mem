@@ -2,7 +2,7 @@ import { join } from "node:path"
 import { MemError } from "../errors.js"
 import { EntitySchema } from "../schema/types.js"
 import type { Entity } from "../schema/types.js"
-import { readLines, appendLine } from "./jsonl.js"
+import { readLines, appendLine, writeLines } from "./jsonl.js"
 
 export async function loadAll(cwd: string): Promise<Entity[]> {
   const path = join(cwd, ".mem", "issues.jsonl")
@@ -45,4 +45,9 @@ export function findById(entities: Entity[], id: string): Entity | undefined {
 export async function append(cwd: string, entity: Entity): Promise<void> {
   const path = join(cwd, ".mem", "issues.jsonl")
   await appendLine(path, entity)
+}
+
+export async function writeAll(cwd: string, entities: Entity[]): Promise<void> {
+  const path = join(cwd, ".mem", "issues.jsonl")
+  await writeLines(path, entities)
 }
