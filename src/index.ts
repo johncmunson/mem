@@ -2,6 +2,7 @@
 
 import { init } from "./commands/init.js"
 import { create } from "./commands/create.js"
+import { list } from "./commands/list.js"
 import { error } from "./output.js"
 
 const args = process.argv.slice(2)
@@ -13,6 +14,9 @@ switch (command) {
     break
   case "create":
     await create(process.cwd(), args[1], args.slice(2))
+    break
+  case "list":
+    await list(process.cwd(), args[1], args.slice(2))
     break
   default:
     error("UNKNOWN_COMMAND", `Unknown command: ${command ?? ""}`)
