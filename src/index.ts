@@ -1,6 +1,7 @@
 #!/usr/bin/env node
 
 import { init } from "./commands/init.js"
+import { create } from "./commands/create.js"
 import { error } from "./output.js"
 
 const args = process.argv.slice(2)
@@ -9,6 +10,9 @@ const command = args[0]
 switch (command) {
   case "init":
     await init(process.cwd())
+    break
+  case "create":
+    await create(process.cwd(), args[1], args.slice(2))
     break
   default:
     error("UNKNOWN_COMMAND", `Unknown command: ${command ?? ""}`)

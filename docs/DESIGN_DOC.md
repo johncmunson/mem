@@ -1,4 +1,4 @@
-# mem — Design Document (V2)
+# mem — Design Document
 
 A structured, persistent memory system for task management that lives alongside the codebase. Designed for AI coding agents, auditable by humans.
 

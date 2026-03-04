@@ -1,3 +1,7 @@
+export function data(payload: unknown): void {
+  process.stdout.write(JSON.stringify({ data: payload }) + "\n")
+}
+
 export function success(): void {
   process.stdout.write(JSON.stringify({ success: true }) + "\n")
 }
