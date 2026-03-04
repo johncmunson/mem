@@ -5,6 +5,7 @@ import { create } from "./commands/create.js"
 import { list } from "./commands/list.js"
 import { show } from "./commands/show.js"
 import { del } from "./commands/delete.js"
+import { set } from "./commands/set.js"
 import { error } from "./output.js"
 
 const args = process.argv.slice(2)
@@ -25,6 +26,9 @@ switch (command) {
     break
   case "delete":
     await del(process.cwd(), args[1], args.slice(2))
+    break
+  case "set":
+    await set(process.cwd(), args[1], args.slice(2))
     break
   default:
     error("UNKNOWN_COMMAND", `Unknown command: ${command ?? ""}`)
