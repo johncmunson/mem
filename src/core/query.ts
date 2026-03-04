@@ -1,5 +1,16 @@
 import type { Config, Epic, Issue } from "../schema/types.js"
 
+export function getTerminalStatuses(config: Config): Set<string> {
+  const terminal = new Set(
+    config.statuses.filter((s) => s.terminal).map((s) => s.name),
+  )
+  if (terminal.size === 0 && config.statuses.length > 0) {
+    const last = config.statuses[config.statuses.length - 1]
+    if (last) terminal.add(last.name)
+  }
+  return terminal
+}
+
 export interface IssueListItem {
   id: string
   title: string
@@ -60,17 +71,9 @@ export function computeIssueSummary(
     by_status[issue.status] = (by_status[issue.status] ?? 0) + 1
   }
 
-  const terminalStatuses = new Set(
-    config.statuses.filter((s) => s.terminal).map((s) => s.name),
-  )
-  // Infer last status as terminal if none explicitly marked
-  if (terminalStatuses.size === 0 && config.statuses.length > 0) {
-    const last = config.statuses[config.statuses.length - 1]
-    if (last) terminalStatuses.add(last.name)
-  }
-
+  const terminal = getTerminalStatuses(config)
   const all_terminal =
-    issues.length === 0 || issues.every((i) => terminalStatuses.has(i.status))
+    issues.length === 0 || issues.every((i) => terminal.has(i.status))
 
   return { total: issues.length, by_status, all_terminal }
 }

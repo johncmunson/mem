@@ -4,6 +4,7 @@ import {
   toListItem,
   toEpicListItem,
   sortEpics,
+  getTerminalStatuses,
 } from "../core/query.js"
 import type {
   SortDirection,
@@ -321,17 +322,6 @@ function parseLabelsListFlags(args: string[]) {
   }
 
   return { open, closed }
-}
-
-function getTerminalStatuses(config: Config): Set<string> {
-  const terminal = new Set(
-    config.statuses.filter((s) => s.terminal).map((s) => s.name),
-  )
-  if (terminal.size === 0 && config.statuses.length > 0) {
-    const last = config.statuses[config.statuses.length - 1]
-    if (last) terminal.add(last.name)
-  }
-  return terminal
 }
 
 function filterEntitiesForLabels(
