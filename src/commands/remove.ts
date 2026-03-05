@@ -70,6 +70,38 @@ async function removeAc(cwd: string, args: string[]): Promise<void> {
   success()
 }
 
+async function removeNote(cwd: string, args: string[]): Promise<void> {
+  const id = args[0]
+  if (id === undefined || id.startsWith("--")) {
+    throw new MemError("INPUT_ERROR", "Usage: mem remove note <id> <note-id>")
+  }
+
+  const noteId = args[1]
+  if (noteId === undefined || noteId.startsWith("--")) {
+    throw new MemError("INPUT_ERROR", "Usage: mem remove note <id> <note-id>")
+  }
+
+  const entities = await loadAll(cwd)
+
+  const entity = findById(entities, id)
+  if (entity === undefined) {
+    throw new MemError("REFERENCE_NOT_FOUND", `Entity not found: ${id}`)
+  }
+
+  const notes = entity.notes ?? []
+  const idx = notes.findIndex((n) => n.id === noteId)
+  if (idx === -1) {
+    throw new MemError("ENTRY_NOT_FOUND", `Note ${noteId} not found on ${id}`)
+  }
+
+  notes.splice(idx, 1)
+  entity.notes = notes.length > 0 ? notes : undefined
+  entity.updated_at = new Date().toISOString()
+
+  await writeAll(cwd, entities)
+  success()
+}
+
 async function removeRelation(cwd: string, args: string[]): Promise<void> {
   const id = args[0]
   if (id === undefined || id.startsWith("--")) {
@@ -182,6 +214,9 @@ export async function remove(
         break
       case "ac":
         await removeAc(cwd, args)
+        break
+      case "note":
+        await removeNote(cwd, args)
         break
       default:
         error("UNKNOWN_COMMAND", `Unknown remove target: ${subcommand ?? ""}`)

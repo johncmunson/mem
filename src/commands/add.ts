@@ -156,6 +156,53 @@ async function addAc(cwd: string, args: string[]): Promise<void> {
   data({ ac_id: acId })
 }
 
+async function addNote(cwd: string, args: string[]): Promise<void> {
+  const id = args[0]
+  if (id === undefined || id.startsWith("--")) {
+    throw new MemError("INPUT_ERROR", "Usage: mem add note <id> <text>")
+  }
+
+  const text = args[1]
+  if (text === undefined || text.startsWith("--")) {
+    throw new MemError("INPUT_ERROR", "Usage: mem add note <id> <text>")
+  }
+
+  if (text.length > 500) {
+    throw new MemError(
+      "VALIDATION_ERROR",
+      "Note must not exceed 500 characters",
+    )
+  }
+
+  const entities = await loadAll(cwd)
+
+  const entity = findById(entities, id)
+  if (entity === undefined) {
+    throw new MemError("REFERENCE_NOT_FOUND", `Entity not found: ${id}`)
+  }
+
+  const notes = entity.notes ?? []
+
+  if (notes.length >= 30) {
+    throw new MemError(
+      "LIMIT_EXCEEDED",
+      "Maximum of 30 notes per entity reached",
+    )
+  }
+
+  const existingIds = new Set(
+    entities.flatMap((e) => (e.notes ?? []).map((n) => n.id)),
+  )
+  const noteId = generateId("nt", existingIds)
+
+  notes.push({ id: noteId, value: text })
+  entity.notes = notes
+  entity.updated_at = new Date().toISOString()
+
+  await writeAll(cwd, entities)
+  data({ note_id: noteId })
+}
+
 async function addRelation(cwd: string, args: string[]): Promise<void> {
   const id = args[0]
   if (id === undefined || id.startsWith("--")) {
@@ -293,6 +340,9 @@ export async function add(
         break
       case "ac":
         await addAc(cwd, args)
+        break
+      case "note":
+        await addNote(cwd, args)
         break
       default:
         error("UNKNOWN_COMMAND", `Unknown add target: ${subcommand ?? ""}`)
