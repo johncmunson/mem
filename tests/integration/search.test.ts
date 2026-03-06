@@ -257,10 +257,7 @@ describe("mem search", () => {
       created_at: "2026-01-02T00:00:00Z",
     })
 
-    const result = await runMem(
-      ["search", "auth", "--field", "notes"],
-      testDir,
-    )
+    const result = await runMem(["search", "auth", "--field", "notes"], testDir)
 
     expect(result.exitCode).toBe(0)
     const output = JSON.parse(result.stdout) as { data: ListItem[] }
@@ -649,10 +646,7 @@ describe("mem search", () => {
   })
 
   it("returns INPUT_ERROR when first arg is a flag (query missing)", async () => {
-    const result = await runMem(
-      ["search", "--field", "title"],
-      testDir,
-    )
+    const result = await runMem(["search", "--field", "title"], testDir)
 
     expect(result.exitCode).not.toBe(0)
     const err = JSON.parse(result.stderr) as { error: string; message: string }

@@ -13,6 +13,7 @@ import { link, unlink } from "./commands/link.js"
 import { update } from "./commands/update.js"
 import { stats } from "./commands/stats.js"
 import { search } from "./commands/search.js"
+import { count } from "./commands/count.js"
 import { error } from "./output.js"
 
 const args = process.argv.slice(2)
@@ -60,6 +61,9 @@ switch (command) {
     break
   case "search":
     await search(process.cwd(), args.slice(1))
+    break
+  case "count":
+    await count(process.cwd(), args.slice(1))
     break
   default:
     error("UNKNOWN_COMMAND", `Unknown command: ${command ?? ""}`)
