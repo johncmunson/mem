@@ -11,6 +11,7 @@ import { add } from "./commands/add.js"
 import { remove } from "./commands/remove.js"
 import { link, unlink } from "./commands/link.js"
 import { update } from "./commands/update.js"
+import { stats } from "./commands/stats.js"
 import { error } from "./output.js"
 
 const args = process.argv.slice(2)
@@ -52,6 +53,9 @@ switch (command) {
     break
   case "update":
     await update(process.cwd(), args[1], args.slice(2))
+    break
+  case "stats":
+    await stats(process.cwd())
     break
   default:
     error("UNKNOWN_COMMAND", `Unknown command: ${command ?? ""}`)
